@@ -1,5 +1,7 @@
 # mmsg_on_asio：Asio UDP `sendmmsg` / `recvmmsg` 跨平台扩展计划
 
+> **1.0 迭代入口**：[Release 1.0 主计划与八组执行卡](release-1.0.md#dispatch)。从 API01 开始；以下为已实现版本的技术合同与历史验收，不按旧派发顺序重做。
+
 > **2026-12-22 · [FINAL-R4 候选 F：FX06-FINAL PASS](flash-final.md#r4-decision) · [FX07 已授权并记录](#current-status-2026-12-22)**。诊断卡 5/5、17 类反例及三端规定范围均通过，Android 运行 NOT-RUN。用户已接受 [FA10-C 四项交接偏差](flash-final.md#fa10-c-handoff)为本轮一次性例外，并另行明确授权 [FX07](flash-final.md#fx07) 文档收尾。本轮未改代码、未重建、未补跑、未重冻，未提交或发布。
 
 <a id="current-status-2026-12-22"></a>
