@@ -1,7 +1,11 @@
+// Copyright (c) 2026-12-20 180185184@qq.com
+// SPDX-License-Identifier: BSL-1.0
+
 #ifndef ASIO_MMSG_DETAIL_WIN_IOCP_IMPL_WIN_IOCP_MMSG_SERVICE_IPP
 #define ASIO_MMSG_DETAIL_WIN_IOCP_IMPL_WIN_IOCP_MMSG_SERVICE_IPP
 
 #include <mmsg/detail/win_iocp/win_iocp_mmsg_service.hpp>
+#include <asio/detail/handler_tracking.hpp>
 
 namespace asio::mmsg::detail {
 
@@ -37,6 +41,8 @@ void win_iocp_mmsg_service<P>::async_some(implementation_type& impl,
   p.p = new (p.v) op(msgs.first(step.limit), SO::weak_cancel_token_type(
                                                  impl.cancel_token_),
                      impl.state_, handler, io_ex);
+  ASIO_HANDLER_CREATION((this->context(), *p.p, "socket", &impl,
+                         impl.socket_, async_operation_name<K>()));
 
   if (noop) {
     p.p->set_ready({step.ec, 0});
@@ -65,12 +71,18 @@ void win_iocp_mmsg_service<P>::async_some(implementation_type& impl,
   // kernel through the native start_*_op entry.
   p.p->arm_slot0(list.layout[0].capacity);
   asio::detail::operation* target = nullptr;
-  try {
+#if !defined(ASIO_NO_EXCEPTIONS)
+  try
+#endif
+  {
     target = cancel_target(impl, p.p, slot);
-  } catch (...) {
+  }
+#if !defined(ASIO_NO_EXCEPTIONS)
+  catch (...) {
     release_op<op>(p)->destroy();
     throw;
   }
+#endif
   op* raw = release_op<op>(p);
   submit_slot0<K>(impl, *raw, list, target);
 }

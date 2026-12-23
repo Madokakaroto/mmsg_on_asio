@@ -156,7 +156,12 @@ int run_i02() {
   p.v = p.p = nullptr;
 
   // Start with 33 slots; arm_slot0 drops to one and frees any overflow.
-  raw->results_.reset(33);
+  if (!raw->results_.reset(33)) {
+    std::fprintf(stderr, "I02 [33 slots] expected reset success, "
+                         "got allocation failure\n");
+    raw->destroy();
+    return 7;
+  }
   raw->set_ready(outcome{asio::error::invalid_argument, 0});
   raw->arm_slot0(1);
   if (raw->msgs_.size() != 1)
@@ -205,10 +210,19 @@ int run_i03() {
 
   raw->arm_slot0(4);
   const auto initial_source = raw->results_[0].source();
+  const auto reset_slot = [raw](const char* scenario) {
+    if (raw->results_.reset(1))
+      return true;
+    std::fprintf(stderr, "I03 [%s] expected reset success, got allocation "
+                         "failure\n", scenario);
+    raw->destroy();
+    return false;
+  };
 
   // Truncation via WSAEMSGSIZE: capacity is reported even with reported=0.
   {
-    raw->results_.reset(1);
+    if (!reset_slot("WSAEMSGSIZE"))
+      return 11;
     raw->slot0_addrlen_ = 16;
     auto r = raw->resolve(asio::error_code(WSAEMSGSIZE, asio::system_category()),
                           0);
@@ -222,7 +236,8 @@ int run_i03() {
 
   // Truncation via ERROR_MORE_DATA.
   {
-    raw->results_.reset(1);
+    if (!reset_slot("ERROR_MORE_DATA"))
+      return 11;
     raw->slot0_addrlen_ = 16;
     auto r = raw->resolve(asio::error_code(ERROR_MORE_DATA,
                                           asio::system_category()),
@@ -234,7 +249,8 @@ int run_i03() {
 
   // Normal success: reported bytes, flags cleared, source resized.
   {
-    raw->results_.reset(1);
+    if (!reset_slot("normal receive"))
+      return 11;
     raw->slot0_addrlen_ = 16;
     raw->results_[0].flags = 99;
     auto r = raw->resolve(asio::error_code(), 2);
@@ -248,7 +264,8 @@ int run_i03() {
 
   // Other error: zero count, source untouched.
   {
-    raw->results_.reset(1);
+    if (!reset_slot("connection refused"))
+      return 11;
     raw->results_[0].set_source(initial_source);
     auto r = raw->resolve(asio::error::connection_refused, 0);
     if (r.ec != asio::error::connection_refused || r.count != 0)
@@ -257,7 +274,8 @@ int run_i03() {
 
   // Source only changes on commit.
   {
-    raw->results_.reset(1);
+    if (!reset_slot("commit source"))
+      return 11;
     raw->slot0_addrlen_ = 16;
     raw->resolve(asio::error_code(), 2);
     if (msgs[0].bytes_transferred != 0 || msgs[0].source != udp::endpoint{})
@@ -271,7 +289,7 @@ int run_i03() {
   return 0;
 }
 
-// I04: real operation::destroy() on ready and slot0 — no commit, no callback;
+// I04: real operation::destroy() on ready and slot0, no commit or callback;
 // normal complete is the positive control.
 int run_i04() {
   asio::io_context io;
@@ -359,7 +377,7 @@ int run_i04() {
   return 0;
 }
 
-// I05: deliver_ready — default posts (no reentrancy), custom immediate
+// I05: deliver_ready defaults to posting (no reentrancy), custom immediate
 // executor runs at the bound position.
 int run_i05() {
   asio::io_context io;
@@ -648,7 +666,7 @@ inline bool i06_drain_self_check() {
   return pass == total;
 }
 
-// I06 (FX06-R2): cancel_target — unconnected returns op; connected returns a
+// I06 (FX06-R2): cancel_target returns op when unconnected and a
 // different proxy and installs a handler. The connected group hands a real,
 // never-submitted op to the proxy through op_t::ptr and then invokes the
 // proxy itself exactly once (`target->complete`), so the forwarding inside
@@ -1183,6 +1201,17 @@ int run_i08() {
     one[0].buffers = asio::buffer(p1);
     one[0].destination = recv1.local_endpoint();
 
+    // Build the native array for the first descriptor.
+    asio::mmsg::detail::small_mmsg_list list;
+    if (!list.reset_slots(1) || !list.reset_buffers(1)) {
+      std::fprintf(stderr, "I08 [slot0] expected fixture storage reset "
+                           "success, got allocation failure\n");
+      return 11;
+    }
+    list.layout[0] = {0, 1, 2};
+    list.first(0)[0].buf = p1.data();
+    list.first(0)[0].len = 2;
+
     using op_t = send_op<recording_handler, executor_type>;
     typename op_t::ptr p{asio::detail::addressof(h2), op_t::ptr::allocate(h2),
                          nullptr};
@@ -1192,13 +1221,6 @@ int run_i08() {
     auto* raw = p.p;
     p.v = p.p = nullptr;
 
-    // Build the native array for the first descriptor.
-    asio::mmsg::detail::small_mmsg_list list;
-    list.reset_slots(1);
-    list.reset_buffers(1);
-    list.layout[0] = {0, 1, 2};
-    list.first(0)[0].buf = p1.data();
-    list.first(0)[0].len = 2;
     raw->arm_slot0(2);
 
     asio::cancellation_slot empty_slot;

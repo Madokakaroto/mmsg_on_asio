@@ -1,3 +1,6 @@
+// Copyright (c) 2026-12-20 180185184@qq.com
+// SPDX-License-Identifier: BSL-1.0
+
 #ifndef ASIO_MMSG_SOCKET_VIEW_HPP
 #define ASIO_MMSG_SOCKET_VIEW_HPP
 
@@ -20,7 +23,10 @@
 #include <asio/detail/non_const_lvalue.hpp>
 #include <asio/detail/throw_error.hpp>
 #include <asio/error.hpp>
+#include <asio/error_code.hpp>
+#include <asio/execution_context.hpp>
 #include <asio/ip/udp.hpp>
+#include <asio/socket_base.hpp>
 #include <concepts>
 #include <cstddef>
 #include <span>
@@ -121,6 +127,12 @@ public:
     return sync_impl<asio::mmsg::detail::kind::send_to>(
         std::forward<R>(r), f, ec);
   }
+  template <class R, detail::flag_arg F>
+    requires detail::message_range<detail::kind::send_to, P, R> &&
+             (!std::same_as<F, asio::socket_base::message_flags>)
+  std::size_t sendmmsg_to_some(R&& r, F f, asio::error_code& ec) const {
+    return sendmmsg_to_some(std::forward<R>(r), detail::normalize_flags(f), ec);
+  }
   template <class R>
     requires asio::mmsg::detail::message_range<asio::mmsg::detail::kind::send_to,
                                                P, R>
@@ -137,6 +149,12 @@ public:
     asio::detail::throw_error(ec, "sendmmsg_to_some");
     return n;
   }
+  template <class R, detail::flag_arg F>
+    requires detail::message_range<detail::kind::send_to, P, R> &&
+             (!std::same_as<F, asio::socket_base::message_flags>)
+  std::size_t sendmmsg_to_some(R&& r, F f) const {
+    return sendmmsg_to_some(std::forward<R>(r), detail::normalize_flags(f));
+  }
   template <class R>
     requires asio::mmsg::detail::message_range<asio::mmsg::detail::kind::send_to,
                                                P, R>
@@ -151,6 +169,12 @@ public:
                                  asio::error_code& ec) const {
     return sync_impl<asio::mmsg::detail::kind::recv_from>(
         std::forward<R>(r), f, ec);
+  }
+  template <class R, detail::flag_arg F>
+    requires detail::message_range<detail::kind::recv_from, P, R> &&
+             (!std::same_as<F, asio::socket_base::message_flags>)
+  std::size_t recvmmsg_from_some(R&& r, F f, asio::error_code& ec) const {
+    return recvmmsg_from_some(std::forward<R>(r), detail::normalize_flags(f), ec);
   }
   template <class R>
     requires asio::mmsg::detail::message_range<asio::mmsg::detail::kind::recv_from,
@@ -168,6 +192,12 @@ public:
     asio::detail::throw_error(ec, "recvmmsg_from_some");
     return n;
   }
+  template <class R, detail::flag_arg F>
+    requires detail::message_range<detail::kind::recv_from, P, R> &&
+             (!std::same_as<F, asio::socket_base::message_flags>)
+  std::size_t recvmmsg_from_some(R&& r, F f) const {
+    return recvmmsg_from_some(std::forward<R>(r), detail::normalize_flags(f));
+  }
   template <class R>
     requires asio::mmsg::detail::message_range<asio::mmsg::detail::kind::recv_from,
                                                P, R>
@@ -182,6 +212,12 @@ public:
   std::size_t sendmmsg_some(R&& r, asio::socket_base::message_flags f,
                             asio::error_code& ec) const {
     return sync_impl<asio::mmsg::detail::kind::send>(std::forward<R>(r), f, ec);
+  }
+  template <class R, detail::flag_arg F>
+    requires detail::message_range<detail::kind::send, P, R> &&
+             (!std::same_as<F, asio::socket_base::message_flags>)
+  std::size_t sendmmsg_some(R&& r, F f, asio::error_code& ec) const {
+    return sendmmsg_some(std::forward<R>(r), detail::normalize_flags(f), ec);
   }
   template <class R>
     requires asio::mmsg::detail::message_range<asio::mmsg::detail::kind::send, P,
@@ -199,6 +235,12 @@ public:
     asio::detail::throw_error(ec, "sendmmsg_some");
     return n;
   }
+  template <class R, detail::flag_arg F>
+    requires detail::message_range<detail::kind::send, P, R> &&
+             (!std::same_as<F, asio::socket_base::message_flags>)
+  std::size_t sendmmsg_some(R&& r, F f) const {
+    return sendmmsg_some(std::forward<R>(r), detail::normalize_flags(f));
+  }
   template <class R>
     requires asio::mmsg::detail::message_range<asio::mmsg::detail::kind::send, P,
                                                R>
@@ -212,6 +254,12 @@ public:
   std::size_t recvmmsg_some(R&& r, asio::socket_base::message_flags f,
                             asio::error_code& ec) const {
     return sync_impl<asio::mmsg::detail::kind::recv>(std::forward<R>(r), f, ec);
+  }
+  template <class R, detail::flag_arg F>
+    requires detail::message_range<detail::kind::recv, P, R> &&
+             (!std::same_as<F, asio::socket_base::message_flags>)
+  std::size_t recvmmsg_some(R&& r, F f, asio::error_code& ec) const {
+    return recvmmsg_some(std::forward<R>(r), detail::normalize_flags(f), ec);
   }
   template <class R>
     requires asio::mmsg::detail::message_range<asio::mmsg::detail::kind::recv, P,
@@ -229,6 +277,12 @@ public:
     asio::detail::throw_error(ec, "recvmmsg_some");
     return n;
   }
+  template <class R, detail::flag_arg F>
+    requires detail::message_range<detail::kind::recv, P, R> &&
+             (!std::same_as<F, asio::socket_base::message_flags>)
+  std::size_t recvmmsg_some(R&& r, F f) const {
+    return recvmmsg_some(std::forward<R>(r), detail::normalize_flags(f));
+  }
   template <class R>
     requires asio::mmsg::detail::message_range<asio::mmsg::detail::kind::recv, P,
                                                R>
@@ -239,8 +293,7 @@ public:
   // ---- async send_to / recv_from ----
   // Integer types usable as flags are excluded from the token overloads.
   template <class T>
-  static constexpr bool is_flag_like_v =
-      std::is_integral_v<std::remove_cvref_t<T>>;
+  static constexpr bool is_flag_like_v = detail::flag_arg<T>;
 
   template <class R, class Token = asio::default_completion_token_t<E>>
     requires asio::mmsg::detail::message_range<
@@ -252,6 +305,17 @@ public:
       Token&& t = asio::default_completion_token_t<E>{}) const {
     return async_impl<asio::mmsg::detail::kind::send_to>(
         std::forward<R>(r), f, std::forward<Token>(t));
+  }
+  template <class R, detail::flag_arg F,
+            class Token = asio::default_completion_token_t<E>>
+    requires detail::message_range<detail::kind::send_to, P, R> &&
+             (!std::same_as<F, asio::socket_base::message_flags>) &&
+             asio::completion_token_for<Token, void(asio::error_code,
+                                                    std::size_t)>
+  decltype(auto) async_sendmmsg_to_some(
+      R&& r, F f, Token&& t = asio::default_completion_token_t<E>{}) const {
+    return async_sendmmsg_to_some(std::forward<R>(r), detail::normalize_flags(f),
+                                 std::forward<Token>(t));
   }
   template <class R, class Token = asio::default_completion_token_t<E>>
     requires asio::mmsg::detail::message_range<
@@ -275,6 +339,17 @@ public:
       Token&& t = asio::default_completion_token_t<E>{}) const {
     return async_impl<asio::mmsg::detail::kind::recv_from>(
         std::forward<R>(r), f, std::forward<Token>(t));
+  }
+  template <class R, detail::flag_arg F,
+            class Token = asio::default_completion_token_t<E>>
+    requires detail::message_range<detail::kind::recv_from, P, R> &&
+             (!std::same_as<F, asio::socket_base::message_flags>) &&
+             asio::completion_token_for<Token, void(asio::error_code,
+                                                    std::size_t)>
+  decltype(auto) async_recvmmsg_from_some(
+      R&& r, F f, Token&& t = asio::default_completion_token_t<E>{}) const {
+    return async_recvmmsg_from_some(
+        std::forward<R>(r), detail::normalize_flags(f), std::forward<Token>(t));
   }
   template <class R, class Token = asio::default_completion_token_t<E>>
     requires asio::mmsg::detail::message_range<
@@ -300,6 +375,17 @@ public:
     return async_impl<asio::mmsg::detail::kind::send>(
         std::forward<R>(r), f, std::forward<Token>(t));
   }
+  template <class R, detail::flag_arg F,
+            class Token = asio::default_completion_token_t<E>>
+    requires detail::message_range<detail::kind::send, P, R> &&
+             (!std::same_as<F, asio::socket_base::message_flags>) &&
+             asio::completion_token_for<Token, void(asio::error_code,
+                                                    std::size_t)>
+  decltype(auto) async_sendmmsg_some(
+      R&& r, F f, Token&& t = asio::default_completion_token_t<E>{}) const {
+    return async_sendmmsg_some(std::forward<R>(r), detail::normalize_flags(f),
+                              std::forward<Token>(t));
+  }
   template <class R, class Token = asio::default_completion_token_t<E>>
     requires asio::mmsg::detail::message_range<asio::mmsg::detail::kind::send,
                                                P, R> &&
@@ -322,6 +408,17 @@ public:
       Token&& t = asio::default_completion_token_t<E>{}) const {
     return async_impl<asio::mmsg::detail::kind::recv>(
         std::forward<R>(r), f, std::forward<Token>(t));
+  }
+  template <class R, detail::flag_arg F,
+            class Token = asio::default_completion_token_t<E>>
+    requires detail::message_range<detail::kind::recv, P, R> &&
+             (!std::same_as<F, asio::socket_base::message_flags>) &&
+             asio::completion_token_for<Token, void(asio::error_code,
+                                                    std::size_t)>
+  decltype(auto) async_recvmmsg_some(
+      R&& r, F f, Token&& t = asio::default_completion_token_t<E>{}) const {
+    return async_recvmmsg_some(std::forward<R>(r), detail::normalize_flags(f),
+                              std::forward<Token>(t));
   }
   template <class R, class Token = asio::default_completion_token_t<E>>
     requires asio::mmsg::detail::message_range<asio::mmsg::detail::kind::recv,
@@ -358,7 +455,5 @@ private:
 };
 
 } // namespace asio::mmsg
-
-#include <mmsg/impl/mmsg_socket_view.ipp>
 
 #endif

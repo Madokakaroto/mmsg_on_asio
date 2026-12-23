@@ -1,5 +1,9 @@
 add_executable(mmsg_descriptor_smoke descriptor_smoke.cpp)
 target_link_libraries(mmsg_descriptor_smoke PRIVATE mmsg::mmsg)
+target_compile_definitions(mmsg_descriptor_smoke PRIVATE
+  MMSG_EXPECTED_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+  MMSG_EXPECTED_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+  MMSG_EXPECTED_VERSION_PATCH=${PROJECT_VERSION_PATCH})
 add_test(NAME mmsg.descriptors.asio_loopback COMMAND mmsg_descriptor_smoke)
 set_tests_properties(mmsg.descriptors.asio_loopback PROPERTIES
   LABELS "smoke" TIMEOUT 10)
@@ -63,6 +67,22 @@ add_test(NAME mmsg.V06 COMMAND mmsg_socket_view V06)
 set_tests_properties(mmsg.V06 PROPERTIES TIMEOUT 10)
 add_test(NAME mmsg.V07 COMMAND mmsg_socket_view V07)
 set_tests_properties(mmsg.V07 PROPERTIES TIMEOUT 10)
+
+add_executable(mmsg_flags_contract flags_contract.cpp)
+target_link_libraries(mmsg_flags_contract PRIVATE mmsg::mmsg)
+add_test(NAME mmsg.flags.view_sync COMMAND mmsg_flags_contract view_sync)
+add_test(NAME mmsg.flags.view_async COMMAND mmsg_flags_contract view_async)
+add_test(NAME mmsg.flags.composed COMMAND mmsg_flags_contract composed)
+set_tests_properties(mmsg.flags.view_sync mmsg.flags.view_async mmsg.flags.composed
+  PROPERTIES TIMEOUT 10)
+
+add_executable(mmsg_tracking handler_tracking.cpp)
+target_link_libraries(mmsg_tracking PRIVATE mmsg::mmsg)
+target_compile_definitions(mmsg_tracking PRIVATE ASIO_ENABLE_HANDLER_TRACKING)
+foreach(scenario normal immediate abandon)
+  add_test(NAME mmsg.track.${scenario} COMMAND mmsg_tracking ${scenario})
+  set_tests_properties(mmsg.track.${scenario} PROPERTIES TIMEOUT 10)
+endforeach()
 
 add_executable(mmsg_op_lifetime op_lifetime.cpp)
 target_link_libraries(mmsg_op_lifetime PRIVATE mmsg::mmsg)
@@ -177,6 +197,11 @@ foreach(id Q01 Q02 Q03 Q04 Q05 Q06 Q07 Q08)
 endforeach()
 
 if(WIN32)
+  add_executable(mmsg_windows_include_order windows_include_order.cpp)
+  target_link_libraries(mmsg_windows_include_order PRIVATE mmsg::mmsg)
+  add_test(NAME mmsg.port.win_headers COMMAND mmsg_windows_include_order)
+  set_tests_properties(mmsg.port.win_headers PROPERTIES TIMEOUT 10)
+
   add_executable(mmsg_winsock_batch winsock_batch.cpp)
   target_link_libraries(mmsg_winsock_batch PRIVATE mmsg::mmsg)
   add_test(NAME mmsg.W01 COMMAND mmsg_winsock_batch W01)
@@ -311,6 +336,33 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "Linux|Android")
     ASIO_DISABLE_EPOLL "requires the epoll reactor")
 endif()
 
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_asio_version.cmake"
+  "${MMSG_COMPILE_FAIL_DIR}/run_asio_version.cmake" COPYONLY)
+
+foreach(case IN ITEMS old new)
+  add_test(NAME "mmsg.port.asio_${case}"
+    COMMAND "${CMAKE_COMMAND}"
+      "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/compile_fail"
+      "-DBUILD_DIR=${MMSG_COMPILE_FAIL_DIR}/asio_${case}/build"
+      "-DMMSG_INCLUDE_DIR=${PROJECT_SOURCE_DIR}/include"
+      "-DASIO_INCLUDE_DIR=${MMSG_ASIO_INCLUDE_DIR}"
+      "-DMMSG_FAIL_KIND=asio_version"
+      "-DASIO_VERSION_CASE=${case}"
+      "-DCONFIG=$<CONFIG>"
+      "-DGENERATOR=${CMAKE_GENERATOR}"
+      "-DGENERATOR_PLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+      "-DGENERATOR_TOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+      "-DGENERATOR_INSTANCE=${CMAKE_GENERATOR_INSTANCE}"
+      "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+      "-DCXX_COMPILER_ID=${CMAKE_CXX_COMPILER_ID}"
+      "-DCXX_COMPILER_VERSION=${CMAKE_CXX_COMPILER_VERSION}"
+      "-DTOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}"
+      "-DIS_MULTI_CONFIG=$<BOOL:${CMAKE_CONFIGURATION_TYPES}>"
+      -P "${MMSG_COMPILE_FAIL_DIR}/run_asio_version.cmake")
+  set_tests_properties("mmsg.port.asio_${case}" PROPERTIES
+    LABELS negative TIMEOUT 120)
+endforeach()
+
 # ---- G14: header-only configuration must reject <mmsg/impl/src.hpp> ----
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_header_only_src.cmake"
   "${MMSG_COMPILE_FAIL_DIR}/run_header_only_src.cmake" COPYONLY)
@@ -417,13 +469,61 @@ set_property(TEST
 # native Windows/Linux (never Android cross builds), not part of ALL and not
 # registered as a parent CTest. Each invocation creates a new run directory.
 if((WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND NOT CMAKE_CROSSCOMPILING)
+  add_subdirectory(modes)
+  get_property(mmsg_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+
+  if(MMSG_INSTALL)
+    add_custom_target(mmsg_check_installed
+      COMMAND "${CMAKE_COMMAND}"
+        "-DPARENT_BUILD_DIR=${PROJECT_BINARY_DIR}"
+        "-DMATRIX_ROOT=${CMAKE_CURRENT_BINARY_DIR}/installed-matrix"
+        "-DCONFIG=$<CONFIG>"
+        "-DGENERATOR=${CMAKE_GENERATOR}"
+        "-DGENERATOR_PLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+        "-DGENERATOR_TOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+        "-DGENERATOR_INSTANCE=${CMAKE_GENERATOR_INSTANCE}"
+        "-DIS_MULTI_CONFIG=${mmsg_multi_config}"
+        "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+        "-DPACKAGE_VERSION=${PROJECT_VERSION}"
+        "-DINSTALL_INCLUDE_DIR=${CMAKE_INSTALL_INCLUDEDIR}"
+        "-DINSTALL_PACKAGE_DIR=${mmsg_cmake_dir}"
+        "-DASIO_INCLUDE_DIR=${MMSG_ASIO_INCLUDE_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/check_installed.cmake"
+      VERBATIM)
+  endif()
+
   add_custom_target(mmsg_check_consumers
     COMMAND "${CMAKE_COMMAND}"
       "-DMATRIX_ROOT=${CMAKE_CURRENT_BINARY_DIR}/consumer-matrix"
       "-DCONFIG=$<CONFIG>"
       "-DGENERATOR=${CMAKE_GENERATOR}"
       "-DGENERATOR_PLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+      "-DGENERATOR_TOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+      "-DGENERATOR_INSTANCE=${CMAKE_GENERATOR_INSTANCE}"
+      "-DIS_MULTI_CONFIG=${mmsg_multi_config}"
+      "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+      "-DMMSG_INSTALL=${MMSG_INSTALL}"
       "-DMMSG_ASIO_INCLUDE_DIR=${MMSG_ASIO_INCLUDE_DIR}"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_consumer_matrix.cmake"
     VERBATIM)
+  if(MMSG_INSTALL)
+    add_dependencies(mmsg_check_consumers mmsg_check_installed)
+  endif()
 endif()
+add_library(mmsg_headers OBJECT
+  headers/version.cpp
+  headers/mmsg_types.cpp
+  headers/mmsg_socket_view.cpp
+  headers/sendmmsg.cpp
+  headers/recvmmsg.cpp
+  headers/mmsg.cpp)
+target_link_libraries(mmsg_headers PRIVATE mmsg::mmsg)
+
+get_property(mmsg_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(target IN LISTS mmsg_test_targets)
+  get_target_property(type ${target} TYPE)
+  if(type STREQUAL "EXECUTABLE" OR type STREQUAL "OBJECT_LIBRARY")
+    mmsg_project_warnings(${target})
+    mmsg_test_sanitizers(${target})
+  endif()
+endforeach()

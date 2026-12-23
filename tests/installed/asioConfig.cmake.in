@@ -1,0 +1,4 @@
+if(NOT TARGET asio::asio)
+  add_library(asio::asio INTERFACE IMPORTED)
+  target_include_directories(asio::asio INTERFACE "@asio_headers@")
+endif()

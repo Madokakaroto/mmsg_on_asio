@@ -1,0 +1,32 @@
+include("${CMAKE_CURRENT_LIST_DIR}/run_common.cmake")
+
+if(ASIO_VERSION_CASE STREQUAL "old")
+  set(expected "requires standalone Asio 1.38.2 or newer")
+elseif(ASIO_VERSION_CASE STREQUAL "new")
+  set(expected "Define ASIO_MMSG_ALLOW_UNVALIDATED_ASIO to try a newer version")
+else()
+  message(FATAL_ERROR "ASIO_VERSION_CASE must be old or new")
+endif()
+
+function(expect_version_error target)
+  fx01_build("${BUILD_DIR}" "${target}" result "${target}.log")
+  string(FIND "${result_OUT}" "${expected}" diagnostic)
+  if(result EQUAL 0 OR diagnostic EQUAL -1)
+    message(FATAL_ERROR
+      "${target} expected compilation failure with '${expected}', got "
+      "exit ${result}:\n${result_OUT}")
+  endif()
+  message(STATUS "${target} matched the expected version diagnostic")
+endfunction()
+
+fx01_run_configure("${SOURCE_DIR}" "${BUILD_DIR}")
+expect_version_error("asio_${ASIO_VERSION_CASE}_default")
+if(ASIO_VERSION_CASE STREQUAL "old")
+  expect_version_error(asio_old_allow)
+else()
+  fx01_build("${BUILD_DIR}" asio_new_allow result "asio_new_allow.log")
+  if(NOT result EQUAL 0)
+    message(FATAL_ERROR "Expected asio_new_allow to compile:\n${result_OUT}")
+  endif()
+  message(STATUS "asio_new_allow compiled successfully")
+endif()

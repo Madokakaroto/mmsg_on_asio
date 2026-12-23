@@ -75,7 +75,7 @@ struct counting_allocator {
   bool operator!=(const counting_allocator<U>&) const noexcept { return false; }
 };
 
-// FL02: continuation probe — records how many times the user's continuation
+// FL02: continuation probe records how many times the user's continuation
 // hook is queried, the condition total at query time, and the configured
 // return value.
 struct continuation_record {
@@ -124,7 +124,7 @@ int run_g01() {
   return 0;
 }
 
-// G02 (G02-R2): batch_cursor — 1500 fully consumed splits 1024+476; partial
+// G02 (G02-R2): batch_cursor splits 1500 fully consumed into 1024+476; partial
 // first round (consume 3) starts the next round at data()+3. Only the
 // existing next/consume calls are used; the offsets and totals are printed
 // from the real cursor state.
@@ -204,7 +204,7 @@ int run_g02() {
   return 0;
 }
 
-// G03: round_guard/view_access — open initially, invalid after close; Windows
+// G03: round_guard/view_access is open initially, invalid after close; Windows
 // reopen keeps the old token expired, a new snapshot is valid.
 int run_g03() {
   asio::io_context io;
@@ -238,7 +238,7 @@ int run_g03() {
   return 0;
 }
 
-// G04-FA: call_some/run_batch — receive 3 packets with limit 1 per round; the
+// G04-FA: call_some/run_batch receives 3 packets with limit 1 per round; the
 // condition sees totals 0, 1, 2; a first-round limit 0 on a NON-EMPTY queue
 // must leave the ready head packet unconsumed and the slot untouched.
 int run_g04() {
@@ -643,7 +643,7 @@ int run_g05() {
   return 0;
 }
 
-// G06: sync recvmmsg_from — 12 packets with transfer_all; transfer_at_least(2)
+// G06: sync recvmmsg_from for 12 packets with transfer_all; transfer_at_least(2)
 // may exceed 2; user non-blocking with 1 packet returns (would_block, 1).
 int run_g06() {
   asio::io_context io;
@@ -707,7 +707,7 @@ int run_g06() {
   return 0;
 }
 
-// G07: internal async state machine — three rounds of one packet, outer
+// G07: internal async state machine, three rounds of one packet, outer
 // callback once; first-round 0 uses finish_immediately (not synchronous).
 int run_g07() {
   asio::io_context io;
@@ -805,7 +805,7 @@ struct g08_allocator {
   }
 };
 
-// G08: continuation/associator — bind_executor with a counting allocator,
+// G08: continuation/associator via bind_executor with a counting allocator,
 // custom immediate executor; first round respects the original handler,
 // subsequent rounds are continuations; a filtered cancellation slot is used.
 int run_g08() {
@@ -1141,7 +1141,7 @@ int run_g08() {
   // its return value; later rounds report true without querying. Both
   // configured values (false/true) are exercised two ways:
   //  (a) directly on an unstarted real batch_op via an unqualified ADL call
-  //      `asio_handler_is_continuation(&op)` — prints configured/got/queries/
+  //      `asio_handler_is_continuation(&op)` prints configured/got/queries/
   //      is_first_round and the return value must equal the configured value;
   //  (b) through the public two-packet, per-round-limit-1 API with a fresh
   //      record: saves queries/calls at initiation return, prints both real
@@ -1322,7 +1322,7 @@ int run_g08() {
   return 0;
 }
 
-// G09: initiate_batch — move-only handler; the condition is not called until
+// G09: initiate_batch with a move-only handler; the condition is not called until
 // start; destroying the temporary view does not dangle.
 int run_g09() {
   asio::io_context io;
@@ -1421,7 +1421,7 @@ int run_g10() {
   return 0;
 }
 
-// G11-FA: async_recvmmsg_from — 12 queued packets A..L, condition limits to 1;
+// G11-FA: async_recvmmsg_from with 12 queued packets A..L, condition limits to 1;
 // the first slot is filled, the other 11 slots keep their sentinels, and a
 // native non-blocking receive reads B..L in order, then would_block.
 int run_g11() {
@@ -1620,7 +1620,7 @@ int run_g11() {
   return 0;
 }
 
-// G12: async_sendmmsg/async_recvmmsg — connected end-to-end, zero-byte between
+// G12: async_sendmmsg/async_recvmmsg connected end-to-end, zero-byte between
 // two normal packets, total 3, both outer callbacks once.
 int run_g12() {
   asio::io_context io;
@@ -1669,7 +1669,7 @@ int run_g12() {
   return 0;
 }
 
-// G13 (FI01-R2A/R2B): using exports — call via asio::, asio::mmsg:: and ADL;
+// G13 (FI01-R2A/R2B): using exports allow calls via asio::, asio::mmsg:: and ADL;
 // four directions x four tail-argument forms, each with independent socket
 // pairs, two distinct non-empty payloads, two-slot arrays with non-zero tail
 // sentinels, and native peer verification. Wrong direction, bare socket and
@@ -2319,18 +2319,18 @@ int run_g13() {
                      "G13 [second-selfcheck] wrong second packet accepted\n");
         return 99;
       }
-      g13_second_probe good;
-      good.attempted = true;
-      good.len = 2;
-      good.buf = {'b', '2'};
-      good.source_ok = true;
-      if (!g13_recv_second_ok(good, false, true) ||
-          !g13_recv_second_ok(good, false, false)) {
+      g13_second_probe valid_second;
+      valid_second.attempted = true;
+      valid_second.len = 2;
+      valid_second.buf = {'b', '2'};
+      valid_second.source_ok = true;
+      if (!g13_recv_second_ok(valid_second, false, true) ||
+          !g13_recv_second_ok(valid_second, false, false)) {
         std::fprintf(stderr,
                      "G13 [second-selfcheck] valid second packet rejected\n");
         return 100;
       }
-      g13_second_probe bad_src = good;
+      g13_second_probe bad_src = valid_second;
       bad_src.source_ok = false;
       if (g13_recv_second_ok(bad_src, false, true)) {
         std::fprintf(stderr,

@@ -1,3 +1,6 @@
+// Copyright (c) 2026-12-20 180185184@qq.com
+// SPDX-License-Identifier: BSL-1.0
+
 #ifndef ASIO_MMSG_DETAIL_IMPL_MMSG_OPS_IPP
 #define ASIO_MMSG_DETAIL_IMPL_MMSG_OPS_IPP
 

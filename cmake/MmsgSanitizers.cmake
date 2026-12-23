@@ -1,0 +1,31 @@
+set(MMSG_SANITIZER "none" CACHE STRING "Sanitizer for native Linux tests")
+set(mmsg_sanitizer_choices none address-undefined thread)
+set_property(CACHE MMSG_SANITIZER PROPERTY STRINGS ${mmsg_sanitizer_choices})
+if(NOT MMSG_SANITIZER IN_LIST mmsg_sanitizer_choices)
+  message(FATAL_ERROR "MMSG_SANITIZER must be none, address-undefined or thread")
+endif()
+
+set(mmsg_sanitizer_flags "")
+if(NOT MMSG_SANITIZER STREQUAL "none")
+  if(NOT BUILD_TESTING OR CMAKE_CROSSCOMPILING OR
+      NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR
+      NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+    message(FATAL_ERROR
+      "MMSG_SANITIZER=${MMSG_SANITIZER} requires BUILD_TESTING=ON on native Linux with GCC or Clang")
+  endif()
+  if(MMSG_SANITIZER STREQUAL "address-undefined")
+    set(mmsg_sanitizer_flags -fsanitize=address,undefined -fno-sanitize-recover=undefined)
+  else()
+    set(mmsg_sanitizer_flags -fsanitize=thread)
+  endif()
+endif()
+
+function(mmsg_test_sanitizers target)
+  if(mmsg_sanitizer_flags)
+    target_compile_options(${target} PRIVATE -fno-omit-frame-pointer ${mmsg_sanitizer_flags})
+    get_target_property(type ${target} TYPE)
+    if(type STREQUAL "EXECUTABLE" OR type STREQUAL "SHARED_LIBRARY")
+      target_link_options(${target} PRIVATE ${mmsg_sanitizer_flags})
+    endif()
+  endif()
+endfunction()

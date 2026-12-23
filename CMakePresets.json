@@ -24,12 +24,30 @@
         "BUILD_TESTING": "ON",
         "CMAKE_BUILD_TYPE": "Release"
       }
+    },
+    {
+      "name": "asan-ubsan",
+      "inherits": "debug",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/sanitize/${presetName}",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "cacheVariables": { "MMSG_SANITIZER": "address-undefined" }
+    },
+    {
+      "name": "tsan",
+      "inherits": "debug",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/sanitize/${presetName}",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "cacheVariables": { "MMSG_SANITIZER": "thread" }
     }
   ],
   "buildPresets": [
     { "name": "default", "configurePreset": "default", "configuration": "Debug" },
     { "name": "debug", "configurePreset": "debug", "configuration": "Debug" },
-    { "name": "release", "configurePreset": "release", "configuration": "Release" }
+    { "name": "release", "configurePreset": "release", "configuration": "Release" },
+    { "name": "asan-ubsan", "inherits": "debug", "configurePreset": "asan-ubsan" },
+    { "name": "tsan", "inherits": "debug", "configurePreset": "tsan" }
   ],
   "testPresets": [
     {
@@ -67,6 +85,8 @@
       "name": "stress",
       "inherits": "debug",
       "filter": { "include": { "label": "^stress$" } }
-    }
+    },
+    { "name": "asan-ubsan", "inherits": "debug", "configurePreset": "asan-ubsan" },
+    { "name": "tsan", "inherits": "debug", "configurePreset": "tsan" }
   ]
 }

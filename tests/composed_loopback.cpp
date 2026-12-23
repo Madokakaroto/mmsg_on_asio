@@ -24,6 +24,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdio>
 #include <deque>
@@ -211,7 +212,7 @@ struct q01_event_log {
 int run_q01() {
   const udp::endpoint loopback(asio::ip::address_v4::loopback(), 0);
 
-  // ---- Group A: pure total — filtered out, later packets complete ({},2) ----
+  // ---- Group A: pure total is filtered out, later packets complete ({},2) ----
   {
     asio::io_context io;
     socket_t sender(io, loopback);
@@ -300,7 +301,7 @@ int run_q01() {
     (void)sent1;
   }
 
-  // ---- Groups B and C: partial and terminal — abort, ({},0) ----
+  // ---- Groups B and C: partial and terminal abort, ({},0) ----
   for (auto type :
        {asio::cancellation_type::partial, asio::cancellation_type::terminal}) {
     asio::io_context io;
@@ -990,10 +991,10 @@ int run_q04() {
     std::array<char, 8> buf{};
     const std::array<std::array<char, 2>, 3> expected{
         {{'a', '1'}, {'b', '2'}, {'c', '3'}}};
-    for (int i = 0; i < 3; ++i) {
+    for (const auto& datagram : expected) {
       if (b.receive(asio::buffer(buf)) != 2)
         return 5;
-      if (buf[0] != expected[i][0] || buf[1] != expected[i][1])
+      if (buf[0] != datagram[0] || buf[1] != datagram[1])
         return 6;
     }
   }
@@ -1220,6 +1221,14 @@ public:
     return true;
   }
 
+  bool wait_received(std::size_t count,
+                     std::chrono::steady_clock::time_point deadline) {
+    std::unique_lock lock(progress_mutex_);
+    return progress_changed_.wait_until(lock, deadline, [&] {
+      return result_.received >= count || exited();
+    }) && result_.received >= count;
+  }
+
   // Normal path: wait for the thread to finish on its own (target/deadline).
   void join() {
     if (worker_.joinable()) {
@@ -1250,9 +1259,15 @@ private:
   template <class Socket>
   void run(Socket& receiver, std::stop_token st) {
     struct exit_guard {
-      std::atomic<int>* flag;
-      ~exit_guard() { flag->store(1, std::memory_order_release); }
-    } guard{&exited_};
+      drain_session& session;
+      ~exit_guard() {
+        {
+          const std::lock_guard lock(session.progress_mutex_);
+          session.exited_.store(1, std::memory_order_release);
+        }
+        session.progress_changed_.notify_all();
+      }
+    } guard{*this};
     bool notified = false;
     try {
       if (hooks_ && hooks_->before_notify)
@@ -1293,7 +1308,11 @@ private:
           content[1] = buf[1];
         result_.contents.push_back(content);
         result_.sources.push_back(from);
-        ++result_.received;
+        {
+          const std::lock_guard lock(progress_mutex_);
+          ++result_.received;
+        }
+        progress_changed_.notify_one();
       }
       result_.complete = (result_.received == target_);
     } catch (const std::exception& e) {
@@ -1329,6 +1348,8 @@ private:
   std::promise<void> ready_promise_;
   std::future<void> ready_future_;
   std::atomic<int> exited_{0};
+  std::mutex progress_mutex_;
+  std::condition_variable progress_changed_;
   std::jthread worker_;
 };
 
@@ -1521,7 +1542,7 @@ int run_q05() {
   if (!q05_selfcheck("trace_ok([0,1]) good", "[0,1]", true,
                      trace_ok({0, 1}, {asio::error_code(), asio::error_code()})))
     return 22;
-  // FH04: strand location validator self-check — empty, single, and any
+  // FH04: strand location validator self-check for empty, single, and any
   // trace containing a 0 must be rejected; [1, 1] must be accepted.
   if (!q05_selfcheck("strand_trace_ok([])", "[]", false,
                      strand_trace_ok({})))
@@ -1837,7 +1858,7 @@ int run_q05() {
 // packets per batch and only sends the next batch when the receive condition
 // observes the window end. Then a 1500-item composed send with a receiver
 // draining in parallel, per-round limit 16.
-// FM04: decode helper — 2-byte little-endian sequence number.
+// FM04: helper to decode a 2-byte little-endian sequence number.
 inline std::array<char, 2> q06_encode(std::size_t i) noexcept {
   const auto v = static_cast<unsigned>(i);
   return {static_cast<char>(v & 0xffu), static_cast<char>((v >> 8) & 0xffu)};
@@ -1935,12 +1956,6 @@ inline q06_send_check q06_check_send_trace(const std::vector<std::size_t>& trace
   r.ok = true;
   r.reason = "ok";
   return r;
-}
-
-// Compatibility wrapper for callers that only need the boolean verdict.
-inline bool q06_send_trace_ok(const std::vector<std::size_t>& trace,
-                              std::size_t total, std::size_t window) {
-  return q06_check_send_trace(trace, total, window, 0).ok;
 }
 
 // FM05 self-test: drain_packets must collect pre-queued packets even when the
@@ -2251,7 +2266,7 @@ int run_fm05() {
 }
 
 int run_q06() {
-  // Part 1 (FM04): 1500-packet composed receive — suspend first, then post
+  // Part 1 (FM04): 1500-packet composed receive, suspend first, then post
   // the first 16-packet window; subsequent windows are posted only when the
   // condition observes the previously posted window end.
   {
@@ -2501,10 +2516,6 @@ int run_q06() {
     }
 
     std::vector<std::size_t> observed;
-    auto cond = [&](const asio::error_code&, std::size_t seen) -> std::size_t {
-      observed.push_back(seen);
-      return seen == total ? 0 : 16;
-    };
     state st;
     int calls_after_initiate = -1;
 
@@ -2512,7 +2523,8 @@ int run_q06() {
     // ready before the main thread initiates the composed send. The normal
     // path joins explicitly after io.run() returns; an exception requests
     // stop and joins before rethrowing.
-    drain_session session(receiver, total, std::chrono::milliseconds(10000));
+    constexpr auto drain_limit = 10s;
+    drain_session session(receiver, total, drain_limit);
     std::string why;
     if (!session.wait_ready(std::chrono::milliseconds(2000), &why)) {
       session.request_stop_and_join();
@@ -2526,6 +2538,14 @@ int run_q06() {
       return 60;
     }
     std::fprintf(stderr, "Q06 [drain] ready\n");
+    const auto drain_deadline = std::chrono::steady_clock::now() + drain_limit;
+    auto cond = [&](const asio::error_code& ec, std::size_t seen) -> std::size_t {
+      observed.push_back(seen);
+      // Keep one send window in flight even when the drain thread is descheduled.
+      if (ec || seen == total || !session.wait_received(seen, drain_deadline))
+        return 0;
+      return 16;
+    };
     try {
       asio::async_sendmmsg_to(sv, tx, cond, handler{&st});
       calls_after_initiate = st.calls;
@@ -3044,10 +3064,6 @@ int run_q08() {
 
   std::vector<std::size_t> cond_totals;
   state st;
-  auto cond = [&](const asio::error_code&, std::size_t seen) -> std::size_t {
-    cond_totals.push_back(seen);
-    return seen == total ? 0 : 1;
-  };
   auto bound = asio::bind_immediate_executor(
       dex, [&](asio::error_code ec, std::size_t n) {
         ++st.calls;
@@ -3057,7 +3073,8 @@ int run_q08() {
 
   // FM05 follow-up: start the receive thread and wait for ready before
   // dispatching the composed send; join explicitly after io.run() returns.
-  drain_session session(receiver, total, std::chrono::milliseconds(15000));
+  constexpr auto drain_limit = 15s;
+  drain_session session(receiver, total, drain_limit);
   std::string why;
   if (!session.wait_ready(std::chrono::milliseconds(2000), &why)) {
     session.request_stop_and_join();
@@ -3071,6 +3088,17 @@ int run_q08() {
     return 30;
   }
   std::fprintf(stderr, "Q08 [drain] ready\n");
+  const auto drain_deadline = std::chrono::steady_clock::now() + drain_limit;
+  auto cond = [&](const asio::error_code& ec, std::size_t seen) -> std::size_t {
+    cond_totals.push_back(seen);
+    constexpr std::size_t drain_window = 32;
+    if (ec || seen == total)
+      return 0;
+    // Check drain progress between windows while preserving single-item rounds.
+    if (seen % drain_window == 0 && !session.wait_received(seen, drain_deadline))
+      return 0;
+    return 1;
+  };
 
   // Initiate the composed send from inside an io handler, explicitly bound
   // to the depth executor; per-round limit 1.

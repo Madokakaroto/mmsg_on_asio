@@ -1,14 +1,41 @@
+// Copyright (c) 2026-12-20 180185184@qq.com
+// SPDX-License-Identifier: BSL-1.0
+
 #ifndef ASIO_MMSG_DETAIL_MESSAGE_TRAITS_HPP
 #define ASIO_MMSG_DETAIL_MESSAGE_TRAITS_HPP
 
 #include <mmsg/mmsg_types.hpp>
 #include <asio/buffer.hpp>
+#include <asio/socket_base.hpp>
+#include <cstddef>
 #include <ranges>
+#include <span>
 #include <type_traits>
 
 namespace asio::mmsg::detail {
 
 enum class kind { send_to, recv_from, send, recv };
+
+template <kind K>
+constexpr const char* async_operation_name() noexcept {
+  if constexpr (K == kind::send_to)
+    return "async_sendmmsg_to_some";
+  else if constexpr (K == kind::recv_from)
+    return "async_recvmmsg_from_some";
+  else if constexpr (K == kind::send)
+    return "async_sendmmsg_some";
+  else
+    return "async_recvmmsg_some";
+}
+
+template <class T>
+concept flag_arg = std::is_integral_v<std::remove_cvref_t<T>>;
+
+// Only zero is valid. Preserve the zero test before converting to message_flags.
+template <flag_arg T>
+constexpr asio::socket_base::message_flags normalize_flags(T flags) noexcept {
+  return flags == 0 ? 0 : 1;
+}
 
 template <kind K>
 inline constexpr bool is_receive_v = (K == kind::recv_from || K == kind::recv);

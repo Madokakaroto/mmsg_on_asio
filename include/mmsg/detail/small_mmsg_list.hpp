@@ -1,3 +1,6 @@
+// Copyright (c) 2026-12-20 180185184@qq.com
+// SPDX-License-Identifier: BSL-1.0
+
 #ifndef ASIO_MMSG_DETAIL_SMALL_MMSG_LIST_HPP
 #define ASIO_MMSG_DETAIL_SMALL_MMSG_LIST_HPP
 
@@ -5,7 +8,11 @@
 #include <asio/detail/socket_types.hpp>
 #include <array>
 #include <cstddef>
+#include <limits>
 #include <memory>
+#include <new>
+#include <type_traits>
+#include <utility>
 
 namespace asio::mmsg::detail {
 
@@ -13,6 +20,8 @@ namespace asio::mmsg::detail {
 // Copy and move are disabled so pointers into it never silently dangle.
 template <class T, std::size_t Inline>
 class small_array {
+  static_assert(std::is_nothrow_default_constructible_v<T>);
+
 public:
   small_array() = default;
   small_array(const small_array&) = delete;
@@ -20,15 +29,23 @@ public:
   small_array(small_array&&) = delete;
   small_array& operator=(small_array&&) = delete;
 
-  // Discards the old contents; allocates exactly n items when n > Inline,
-  // otherwise releases any heap allocation.
-  void reset(std::size_t n) {
+  // Allocate new storage before replacing the old array. Failure preserves
+  // the original storage and size.
+  [[nodiscard]] bool reset(std::size_t n) noexcept {
     if (n > Inline) {
-      heap_ = std::make_unique<T[]>(n);
+      constexpr auto max_bytes = static_cast<std::size_t>(
+          (std::numeric_limits<std::ptrdiff_t>::max)());
+      if (n > max_bytes / sizeof(T))
+        return false;
+      std::unique_ptr<T[]> storage(new (std::nothrow) T[n]());
+      if (!storage)
+        return false;
+      heap_ = std::move(storage);
     } else {
       heap_.reset();
     }
     size_ = n;
+    return true;
   }
 
   T* data() noexcept { return heap_ ? heap_.get() : local_.data(); }
@@ -72,14 +89,19 @@ public:
   small_array<::mmsghdr, inline_batch_size> headers;
 #endif
 
-  void reset_slots(std::size_t n) {
-    layout.reset(n);
+  [[nodiscard]] bool reset_slots(std::size_t n) noexcept {
+    if (!layout.reset(n))
+      return false;
 #if defined(ASIO_MMSG_BACKEND_REACTIVE)
-    headers.reset(n);
+    return headers.reset(n);
+#else
+    return true;
 #endif
   }
 
-  void reset_buffers(std::size_t total) { buffers.reset(total); }
+  [[nodiscard]] bool reset_buffers(std::size_t total) noexcept {
+    return buffers.reset(total);
+  }
 
   native_buffer* first(std::size_t i) noexcept {
     return buffers.data() + layout[i].offset;

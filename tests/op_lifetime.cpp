@@ -127,14 +127,13 @@ struct test_op : asio::detail::operation {
   static void do_complete(void* owner, asio::detail::operation* base,
                           const asio::error_code& ec, std::size_t bytes) {
     auto* o = static_cast<test_op*>(base);
-    finish_op(o, owner ? delivery::normal : delivery::abandon, ec, bytes,
-              nullptr);
+    finish_op(o, owner, ec, bytes);
   }
 
   static void do_immediate(asio::detail::operation* base, bool,
                            const void* io_ex) {
     auto* o = static_cast<test_op*>(base);
-    finish_op(o, delivery::immediate, asio::error_code(), 0, io_ex);
+    finish_op<delivery::immediate>(o, asio::error_code(), 0, io_ex);
   }
 };
 

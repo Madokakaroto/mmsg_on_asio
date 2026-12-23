@@ -1,6 +1,14 @@
 cmake_minimum_required(VERSION 3.21)
 project(mmsg_consumer LANGUAGES CXX)
 
+if(TEST_CXX_COMPILER)
+  file(REAL_PATH "${CMAKE_CXX_COMPILER}" child_compiler)
+  file(REAL_PATH "${TEST_CXX_COMPILER}" parent_compiler)
+  if(NOT child_compiler STREQUAL parent_compiler)
+    message(FATAL_ERROR "Consumer compiler ${child_compiler} differs from ${parent_compiler}")
+  endif()
+endif()
+
 include(CTest)
 set(parent_testing "${BUILD_TESTING}")
 set(CMAKE_CXX_STANDARD 17)

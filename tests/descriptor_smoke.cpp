@@ -12,6 +12,13 @@ static_assert(asio::mmsg::mutable_message_range<std::span<batch::value_type>>);
 static_assert(!asio::mmsg::mutable_message_range<const batch&>);
 static_assert(!asio::mmsg::mutable_message_range<batch>);
 static_assert(asio::mmsg::max_batch_size == 1024);
+static_assert(ASIO_MMSG_VERSION_MAJOR == MMSG_EXPECTED_VERSION_MAJOR);
+static_assert(ASIO_MMSG_VERSION_MINOR == MMSG_EXPECTED_VERSION_MINOR);
+static_assert(ASIO_MMSG_VERSION_PATCH == MMSG_EXPECTED_VERSION_PATCH);
+static_assert(ASIO_MMSG_VERSION_MINOR < 1000 && ASIO_MMSG_VERSION_PATCH < 100);
+static_assert(ASIO_MMSG_VERSION == MMSG_EXPECTED_VERSION_MAJOR * 100000 +
+                                     MMSG_EXPECTED_VERSION_MINOR * 100 +
+                                     MMSG_EXPECTED_VERSION_PATCH);
 
 int main() {
   // Check descriptor interoperability with stock Asio, not batch I/O.

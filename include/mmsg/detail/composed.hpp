@@ -1,3 +1,6 @@
+// Copyright (c) 2026-12-20 180185184@qq.com
+// SPDX-License-Identifier: BSL-1.0
+
 #ifndef ASIO_MMSG_DETAIL_COMPOSED_HPP
 #define ASIO_MMSG_DETAIL_COMPOSED_HPP
 
@@ -15,9 +18,11 @@
 #include <asio/detail/bind_handler.hpp>
 #include <asio/detail/handler_cont_helpers.hpp>
 #include <asio/detail/non_const_lvalue.hpp>
+#include <asio/detail/throw_error.hpp>
 #include <asio/error.hpp>
 #include <asio/immediate.hpp>
 #include <asio/post.hpp>
+#include <algorithm>
 #include <cstddef>
 #include <span>
 #include <type_traits>
@@ -343,9 +348,6 @@ struct is_mmsg_view<basic_mmsg_socket_view<P, E>> : std::true_type {};
 
 template <class V>
 concept mmsg_view = is_mmsg_view<std::remove_cvref_t<V>>::value;
-
-template <class T>
-concept flag_arg = std::is_integral_v<std::remove_cvref_t<T>>;
 
 template <class T>
 concept condition_arg =

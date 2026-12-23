@@ -1,6 +1,8 @@
 // G14: separate-compilation smoke test. This is the only TU that includes the
-// implementation entry; it links and executes one composed send/receive.
+// implementation entries and executes one composed send/receive.
+#include <asio/impl/src.hpp>
 #include <mmsg/impl/src.hpp>
+#include <mmsg/mmsg.hpp>
 
 #include <asio/any_io_executor.hpp>
 #include <asio/buffer.hpp>

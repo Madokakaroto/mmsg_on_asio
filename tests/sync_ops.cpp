@@ -165,13 +165,13 @@ struct trace {
   }
 
   bool truncated() const noexcept { return overflow || attempts > stored; }
-  bool has(std::size_t i) const noexcept { return i < stored; }
+  bool has(std::size_t i) const noexcept { return i < max_attempts && i < stored; }
   const asio::error_code& ec_at(std::size_t i) const noexcept {
     static const asio::error_code empty{};
-    return i < stored ? ecs[i] : empty;
+    return has(i) ? ecs[i] : empty;
   }
   std::size_t count_at(std::size_t i) const noexcept {
-    return i < stored ? counts[i] : 0;
+    return has(i) ? counts[i] : 0;
   }
 };
 

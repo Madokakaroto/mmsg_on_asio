@@ -7,8 +7,10 @@
 #include <asio/ip/tcp.hpp>
 #include <asio/ip/udp.hpp>
 #include <array>
+#include <cstdint>
 #include <cstdio>
 #include <deque>
+#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -298,6 +300,41 @@ int run_d04() {
   using asio::error::would_block;
   using asio::error::try_again;
 
+  constexpr auto high_bit = std::uint64_t{1} << 32;
+  constexpr auto negative_high_bit = -std::int64_t{4294967296};
+  static_assert(normalize_flags(0) == 0);
+  static_assert(normalize_flags(0ULL) == 0);
+  static_assert(normalize_flags(false) == 0);
+  static_assert(normalize_flags(1) == 1);
+  static_assert(normalize_flags(-1) == 1);
+  static_assert(normalize_flags(true) == 1);
+  static_assert(normalize_flags(high_bit) == 1);
+  static_assert(normalize_flags(negative_high_bit) == 1);
+  static_assert(normalize_flags(UINT64_MAX) == 1);
+  static_assert(!flag_arg<double>);
+  static_assert(!flag_arg<asio::error_code>);
+  const auto check_empty_closed = [](const char* scenario, auto flags,
+                                     const asio::error_code& expected) {
+    const auto p = preflight(normalize_flags(flags), 0, false);
+    if (p.ec == expected && p.limit == 0)
+      return true;
+    std::fprintf(stderr, "D04 [%s, empty and closed] expected (%s, 0), "
+                         "got (%s, %zu)\n",
+                 scenario, mmsg_test::ec_text(expected).c_str(),
+                 mmsg_test::ec_text(p.ec).c_str(), p.limit);
+    return false;
+  };
+  if (!check_empty_closed("0", 0, {}) ||
+      !check_empty_closed("0ULL", 0ULL, {}) ||
+      !check_empty_closed("false", false, {}) ||
+      !check_empty_closed("1", 1, invalid_argument) ||
+      !check_empty_closed("-1", -1, invalid_argument) ||
+      !check_empty_closed("true", true, invalid_argument) ||
+      !check_empty_closed("2^32", high_bit, invalid_argument) ||
+      !check_empty_closed("-2^32", negative_high_bit, invalid_argument) ||
+      !check_empty_closed("UINT64_MAX", UINT64_MAX, invalid_argument))
+    return 14;
+
   // Order: non-zero flags -> invalid_argument,0 (even if empty and closed).
   {
     auto p = preflight(asio::socket_base::message_flags(1), 0, false);
@@ -359,6 +396,13 @@ int run_d04() {
   return 0;
 }
 
+bool expect_reset(bool ok, const char* scenario) {
+  if (!ok)
+    std::fprintf(stderr, "%s expected reset success, got allocation failure\n",
+                 scenario);
+  return ok;
+}
+
 // D05: small_array inline storage, heap fallback and non-copyable/movable.
 int run_d05() {
   using arr = small_array<int, 32>;
@@ -371,33 +415,45 @@ int run_d05() {
   if (a.size() != 0 || a.uses_heap())
     return 1;
 
-  a.reset(32);
-  if (a.size() != 32 || a.uses_heap())
+  if (!expect_reset(a.reset(32), "D05 [32 items]") ||
+      a.size() != 32 || a.uses_heap())
     return 2;
   a[0] = 11;
   a[31] = 22;
   if (a[0] != 11 || a[31] != 22 || a.data() != &a[0])
     return 3;
 
-  a.reset(33);
-  if (a.size() != 33 || !a.uses_heap())
+  if (!expect_reset(a.reset(33), "D05 [33 items]") ||
+      a.size() != 33 || !a.uses_heap())
     return 4;
   a[0] = 33;
   a[32] = 44;
   if (a[0] != 33 || a[32] != 44 || a.data() != &a[0])
     return 5;
 
+  const auto* heap = a.data();
+  const bool oversized = a.reset((std::numeric_limits<std::size_t>::max)());
+  const bool intact = a.size() == 33 && a.data() == heap &&
+                      a[0] == 33 && a[32] == 44;
+  if (oversized || !intact) {
+    std::fprintf(stderr, "D05 [oversized reset] expected success=0 intact=1, "
+                         "got success=%d intact=%d size=%zu\n",
+                 oversized, intact, a.size());
+    return 9;
+  }
+
   // Shrinking back to inline releases the heap allocation.
-  a.reset(32);
-  if (a.size() != 32 || a.uses_heap())
+  if (!expect_reset(a.reset(32), "D05 [shrink to inline]") ||
+      a.size() != 32 || a.uses_heap())
     return 6;
 
-  a.reset(0);
-  if (a.size() != 0 || a.uses_heap())
+  if (!expect_reset(a.reset(0), "D05 [empty]") ||
+      a.size() != 0 || a.uses_heap())
     return 7;
 
   // Const access.
-  a.reset(2);
+  if (!expect_reset(a.reset(2), "D05 [const access]"))
+    return 8;
   a[1] = 9;
   const arr& ca = a;
   if (ca[1] != 9 || ca.data()[1] != 9 || ca.size() != 2)
@@ -423,7 +479,8 @@ int run_d06() {
   // An uncommitted result must not touch the descriptors, even when destroyed.
   {
     batch_result<kind::recv_from> staged;
-    staged.reset(2);
+    if (!expect_reset(staged.reset(2), "D06 [uncommitted receive]"))
+      return 7;
     staged[0].bytes = 7;
     staged[0].flags = 1;
     staged[0].set_source(src);
@@ -442,7 +499,8 @@ int run_d06() {
   // Committing only the first item clears its old flags, writes the new
   // source and leaves the second item's three fields as sentinels.
   batch_result<kind::recv_from> staged;
-  staged.reset(2);
+  if (!expect_reset(staged.reset(2), "D06 [receive prefix]"))
+    return 8;
   staged[0].bytes = 7;
   staged[0].flags = 0;
   staged[0].set_source(src);
@@ -464,7 +522,8 @@ int run_d06() {
   sends[0].bytes_transferred = 100;
   sends[1].bytes_transferred = 100;
   batch_result<kind::send_to> send_staged;
-  send_staged.reset(2);
+  if (!expect_reset(send_staged.reset(2), "D06 [send]"))
+    return 9;
   send_staged[0].bytes = 3;
   send_staged[1].bytes = 4;
   send_staged.commit(std::span<send_desc_t>(sends), 2);
@@ -494,24 +553,25 @@ int run_d07() {
   small_mmsg_list list;
 
   // Slot dimension: 32 inline, 33 heap.
-  list.reset_slots(32);
-  if (list.layout.size() != 32 || list.layout.uses_heap())
+  if (!expect_reset(list.reset_slots(32), "D07 [32 slots]") ||
+      list.layout.size() != 32 || list.layout.uses_heap())
     return 5;
-  list.reset_slots(33);
-  if (list.layout.size() != 33 || !list.layout.uses_heap())
+  if (!expect_reset(list.reset_slots(33), "D07 [33 slots]") ||
+      list.layout.size() != 33 || !list.layout.uses_heap())
     return 6;
 
   // Segment dimension is independent: 64 inline, 65 heap.
-  list.reset_buffers(64);
-  if (list.buffers.size() != 64 || list.buffers.uses_heap())
+  if (!expect_reset(list.reset_buffers(64), "D07 [64 buffers]") ||
+      list.buffers.size() != 64 || list.buffers.uses_heap())
     return 7;
-  list.reset_buffers(65);
-  if (list.buffers.size() != 65 || !list.buffers.uses_heap())
+  if (!expect_reset(list.reset_buffers(65), "D07 [65 buffers]") ||
+      list.buffers.size() != 65 || !list.buffers.uses_heap())
     return 8;
 
   // first(i) addresses follow the recorded offsets.
-  list.reset_slots(3);
-  list.reset_buffers(6);
+  if (!expect_reset(list.reset_slots(3), "D07 [offset check slots]") ||
+      !expect_reset(list.reset_buffers(6), "D07 [offset check buffers]"))
+    return 9;
   list.layout[0] = {0, 1, 1};
   list.layout[1] = {1, 3, 3};
   list.layout[2] = {4, 2, 2};
@@ -688,7 +748,6 @@ int run_d08() {
 
 // D09: layout_prefix stops at the first invalid descriptor.
 int run_d09() {
-  using bufs1 = asio::const_buffer;
   std::array<char, 16> buf{};
   small_mmsg_list list;
 

@@ -342,7 +342,7 @@ inline bool wait_slot0_success(SOCKET s, slot_observation& obs,
 }
 #endif
 
-// J01: minimal loopback — async receive suspends, async send completes both.
+// J01: minimal loopback, async receive suspends, async send completes both.
 int run_j01() {
   asio::io_context io;
   const udp::endpoint loopback(asio::ip::address_v4::loopback(), 0);
@@ -822,7 +822,7 @@ int run_j02() {
   return 0;
 }
 
-// J03-FA: 9-byte datagram into a 4-byte slot — pre-queued and suspended paths
+// J03-FA: 9-byte datagram into a 4-byte slot, pre-queued and suspended paths
 // must each report the real prefix, source, length and exact message_truncated
 // flag; a later normal packet on the SAME slot/buffer/array clears the old
 // truncation flags and reports the new source.
@@ -1404,7 +1404,7 @@ int run_j04() {
   return 0;
 }
 
-// J05: cancellation — socket.cancel(), socket.close() and per-operation
+// J05: cancellation via socket.cancel(), socket.close() and per-operation
 // terminal/partial/total each complete with operation_aborted, 0.
 int run_j05() {
   const udp::endpoint loopback(asio::ip::address_v4::loopback(), 0);
@@ -1490,7 +1490,7 @@ int run_j05() {
   return 0;
 }
 
-// J06: abandoning an un-woken read — no callback, metadata untouched, captured
+// J06: abandoning an un-woken read, no callback, metadata untouched, captured
 // resource released, allocations balanced. Shared fixture: storage, rx, state
 // and the allocator log live OUTSIDE the inner io_context scope so they can
 // be inspected after the context is destroyed.
@@ -1590,7 +1590,7 @@ int run_j06() {
 // J07: a pre-queued read that is consumed during initiation (ready path) but
 // never dispatched. Negative case: destroy the context without running; the
 // first slot and the tail slot keep their non-zero sentinels and no callback
-// runs. Positive case: the same setup, then run once — only the first slot is
+// runs. Positive case: the same setup, then run once, only the first slot is
 // committed.
 int run_j07() {
   using mmsg_test::allocation_log;
@@ -2198,7 +2198,7 @@ int run_j07() {
 // function, so a wrong formal condition cannot hide behind a passing sample.
 inline bool j08_initiate_ok(int calls) noexcept { return calls == 0; }
 
-// J08: suspend one packet, set non_blocking(false), then send one packet —
+// J08: suspend one packet, set non_blocking(false), then send one packet.
 // completes immediately with 1 without waiting for a tail. Uses 32 slots so an
 // erroneous extra read would be caught by the 31 tail sentinels.
 // FJ06 follow-up: the observation record and cancellation signal live in the
@@ -2498,7 +2498,7 @@ int run_j08() {
   return 0;
 }
 
-// J09: pending read then sequenced new packets — both directions independent;
+// J09: pending read then sequenced new packets, both directions independent;
 // a later read still works.
 int run_j09() {
   asio::io_context io;

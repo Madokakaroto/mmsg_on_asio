@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.21)
+
 include("${CMAKE_CURRENT_LIST_DIR}/run_common.cmake")
 fx01_self_check()
 fx01_run_configure("${SOURCE_DIR}" "${BUILD_DIR}")

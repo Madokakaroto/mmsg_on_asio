@@ -1,12 +1,12 @@
 # CM05: entry point for the `mmsg_check_consumers` build target.
 #
-# The target passes MATRIX_ROOT, CONFIG, GENERATOR, GENERATOR_PLATFORM and the
-# parent MMSG_ASIO_INCLUDE_DIR. This script only:
+# The target passes the parent configuration, generator, compiler and
+# MMSG_ASIO_INCLUDE_DIR. This script:
 #   1. validates CONFIG and requires the parent's Asio include directory to be
 #      the repository-pinned third_party/asio/include (real normalized paths);
 #   2. creates a fresh, unique BASE_DIR under ${MATRIX_ROOT}/${CONFIG} on every
 #      run (never reused, never cleaned up);
-#   3. includes the existing tests/consumer/verify_matrix.cmake unchanged, so
+#   3. includes tests/consumer/verify_matrix.cmake, so
 #      the four-group matrix checks and failure exits stay in one place.
 
 if(NOT DEFINED CONFIG OR "${CONFIG}" STREQUAL "")
@@ -42,6 +42,9 @@ if(NOT parent_asio_real STREQUAL pinned_asio_real)
     "explicit-Asio consumer builds are unaffected.")
 endif()
 message(STATUS "CM05 matrix asio_include=${parent_asio_real} (pinned) config=${CONFIG} generator=${GENERATOR} platform=${GENERATOR_PLATFORM}")
+if(DEFINED MMSG_INSTALL AND NOT MMSG_INSTALL)
+  message(STATUS "MMSG_INSTALL=OFF: running the source consumer matrix only")
+endif()
 
 # Unique run directory per invocation (generated at run time, never cached).
 string(RANDOM LENGTH 8 ALPHABET 0123456789abcdef suffix)

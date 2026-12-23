@@ -1,1 +1,9 @@
 * text=auto eol=lf
+/.gitmodules export-ignore
+/agent.md export-ignore
+/CLAUDE.md export-ignore
+/docs/plans export-ignore
+/docs/reviews export-ignore
+/third_party/asio export-ignore
+/tools/fx_evidence.py export-ignore
+/tools/test_fx_evidence.py export-ignore

@@ -1,3 +1,6 @@
+// Copyright (c) 2026-12-20 180185184@qq.com
+// SPDX-License-Identifier: BSL-1.0
+
 #ifndef ASIO_MMSG_DETAIL_MMSG_OPS_HPP
 #define ASIO_MMSG_DETAIL_MMSG_OPS_HPP
 
@@ -11,8 +14,10 @@
 #include <cstring>
 #include <limits>
 #include <span>
+#include <utility>
 
 #if defined(ASIO_MMSG_BACKEND_REACTIVE)
+# include <sys/socket.h>
 # include <unistd.h>
 #endif
 
@@ -20,7 +25,7 @@ namespace asio::mmsg::detail {
 
 // Adds n to total, rejecting wraparound. On failure total is unchanged.
 inline bool checked_add(std::size_t& total, std::size_t n) noexcept {
-  if (n > std::numeric_limits<std::size_t>::max() - total)
+  if (n > (std::numeric_limits<std::size_t>::max)() - total)
     return false;
   total += n;
   return true;
@@ -32,11 +37,17 @@ inline std::size_t segment_limit() noexcept {
   return static_cast<std::size_t>((std::numeric_limits<DWORD>::max)());
 #else
 # if defined(IOV_MAX)
-  return static_cast<std::size_t>(IOV_MAX);
+  constexpr std::size_t system_limit = IOV_MAX;
 # else
   static const long cached = ::sysconf(_SC_IOV_MAX);
-  return cached > 0 ? static_cast<std::size_t>(cached) : 0;
+  const std::size_t system_limit =
+      cached > 0 ? static_cast<std::size_t>(cached) : 0;
 # endif
+  using iovlen_type = decltype(::msghdr::msg_iovlen);
+  constexpr auto field_limit = (std::numeric_limits<iovlen_type>::max)();
+  return std::cmp_less(field_limit, system_limit)
+             ? static_cast<std::size_t>(field_limit)
+             : system_limit;
 #endif
 }
 
@@ -98,8 +109,9 @@ EC measure(const M& msg, std::size_t max_segments, slot_layout& slot) noexcept {
 // otherwise the buffers array is allocated once for the valid prefix.
 template <kind K, class M>
 plan_step layout_prefix(std::span<M> msgs, small_mmsg_list& list,
-                        std::size_t max_segments) {
-  list.reset_slots(msgs.size());
+                        std::size_t max_segments) noexcept {
+  if (!list.reset_slots(msgs.size()))
+    return {asio::error::no_memory, 0};
   if (msgs.empty())
     return {{}, 0};
 
@@ -113,15 +125,18 @@ plan_step layout_prefix(std::span<M> msgs, small_mmsg_list& list,
         return {ec, 0};
       break;
     }
-    if (!checked_add(total_segments, slot.segments))
-      return i == 0 ? plan_step{asio::error::invalid_argument, 0}
-                    : plan_step{{}, i};
+    if (!checked_add(total_segments, slot.segments)) {
+      if (i == 0)
+        return {asio::error::invalid_argument, 0};
+      break;
+    }
     slot.offset = total_segments - slot.segments;
     list.layout[i] = slot;
     ++valid;
   }
 
-  list.reset_buffers(total_segments);
+  if (!list.reset_buffers(total_segments))
+    return {asio::error::no_memory, 0};
   return {{}, valid};
 }
 
@@ -179,20 +194,17 @@ void fill_buffers(const M& msg, native_buffer* dst) noexcept {
 template <kind K, class M>
 plan_step prepare_batch(std::span<M> msgs, small_mmsg_list& list,
                         batch_result<K>& out) noexcept {
-  try {
-    plan_step step = layout_prefix<K>(msgs, list, segment_limit());
-    if (step.ec || step.limit == 0)
-      return step;
-
-    out.reset(step.limit);
-
-    for (std::size_t i = 0; i < step.limit; ++i)
-      fill_buffers<K>(msgs[i], list.first(i));
-
+  plan_step step = layout_prefix<K>(msgs, list, segment_limit());
+  if (step.ec || step.limit == 0)
     return step;
-  } catch (...) {
+
+  if (!out.reset(step.limit))
     return {asio::error::no_memory, 0};
-  }
+
+  for (std::size_t i = 0; i < step.limit; ++i)
+    fill_buffers<K>(msgs[i], list.first(i));
+
+  return step;
 }
 
 #if defined(ASIO_MMSG_BACKEND_IOCP)
@@ -346,7 +358,8 @@ void fill_header(::mmsghdr& h, const M& msg, slot_layout slot,
                  ::iovec* first, slot_result<K>& out) noexcept {
   std::memset(&h, 0, sizeof(h));
   h.msg_hdr.msg_iov = first;
-  h.msg_hdr.msg_iovlen = slot.segments;
+  h.msg_hdr.msg_iovlen =
+      static_cast<decltype(h.msg_hdr.msg_iovlen)>(slot.segments);
   if constexpr (has_address_v<K>) {
     if constexpr (is_receive_v<K>) {
       h.msg_hdr.msg_name = out.source().data();
@@ -410,7 +423,6 @@ void ensure_native(native_service<P>& svc, native_impl<P>& impl,
                    EC& ec) noexcept {
   ec.clear();
 #if defined(ASIO_MMSG_BACKEND_IOCP)
-  using state_type = asio::detail::socket_ops::state_type;
   if ((impl.state_ & asio::detail::socket_ops::non_blocking) == 0)
     svc.native_non_blocking(impl, true, ec);
 #else

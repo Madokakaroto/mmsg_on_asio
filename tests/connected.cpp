@@ -306,6 +306,12 @@ int run_c03() {
     std::array<char, 3> payload{'s', 'l', '0'};
     std::array<send_desc, 1> one{};
     one[0].buffers = asio::buffer(payload);
+    asio::mmsg::detail::small_mmsg_list list;
+    if (!list.reset_slots(1) || !list.reset_buffers(1)) {
+      std::fprintf(stderr, "C03 [slot0] expected fixture storage reset "
+                           "success, got allocation failure\n");
+      return 8;
+    }
     state st;
     using handler_t = handler;
     using op_t = asio::mmsg::detail::win_iocp_mmsg_op<
@@ -320,9 +326,6 @@ int run_c03() {
     auto* raw = ptr.p;
     ptr.v = ptr.p = nullptr;
 
-    asio::mmsg::detail::small_mmsg_list list;
-    list.reset_slots(1);
-    list.reset_buffers(1);
     list.layout[0] = {0, 1, 3};
     list.first(0)[0].buf = payload.data();
     list.first(0)[0].len = 3;
@@ -341,7 +344,7 @@ int run_c03() {
   return 0;
 }
 
-// C04: async_recvmmsg_some (two overloads) — queued and suspended paths, short
+// C04: async_recvmmsg_some (two overloads), queued and suspended paths, short
 // slot truncation.
 int run_c04() {
   connected_pair p;
@@ -397,7 +400,7 @@ int run_c04() {
   return 0;
 }
 
-// C05-FA: connected and unconnected empty payloads, then non-empty — sync and
+// C05-FA: connected and unconnected empty payloads, then non-empty, sync and
 // async both see two datagrams, first byte count 0; empty slot arrays consume
 // nothing and leave a natively posted marker packet readable.
 int run_c05() {
@@ -1060,7 +1063,7 @@ inline std::ptrdiff_t c07_bad_index(std::size_t bad) noexcept {
   return static_cast<std::ptrdiff_t>(bad);
 }
 
-// C07: 32x3 segments — each segment carries its own sequence/segment/tail byte.
+// C07: 32x3 segments, each carrying its own sequence/segment/tail byte.
 // 32x2 and 33x1 controls.
 int run_c07() {
   // FI02-R3B self-check: local index samples preserve 0, 31 and the no-error

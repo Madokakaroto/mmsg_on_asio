@@ -51,7 +51,7 @@ struct move_only_handler {
   }
 };
 
-// U01: initiation object — get_executor and a move-only handler empty batch.
+// U01: initiation object, get_executor and a move-only handler empty batch.
 int run_u01() {
   asio::io_context io;
   const udp::endpoint loopback(asio::ip::address_v4::loopback(), 0);
@@ -78,7 +78,7 @@ int run_u01() {
   return 0;
 }
 
-// U02: async_sendmmsg_to_some (two overloads) — loopback, lengths, invalid
+// U02: async_sendmmsg_to_some (two overloads), loopback, lengths, invalid
 // flags no-op.
 int run_u02() {
   asio::io_context io;
@@ -158,7 +158,7 @@ int run_u02() {
   return 0;
 }
 
-// U03: async_recvmmsg_from_some — pre-queued and suspended; temporary view can
+// U03: async_recvmmsg_from_some when pre-queued and suspended; temporary view can
 // be destroyed.
 int run_u03() {
   asio::io_context io;

@@ -1,0 +1,10 @@
+add_executable(mmsg_bench main.cpp receive.cpp)
+target_link_libraries(mmsg_bench PRIVATE mmsg::mmsg)
+mmsg_project_warnings(mmsg_bench)
+
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+  add_test(NAME mmsg.bench.quick COMMAND mmsg_bench --quick)
+  set_tests_properties(mmsg.bench.quick PROPERTIES LABELS benchmark TIMEOUT 30)
+  add_test(NAME mmsg.bench.baseline COMMAND mmsg_bench --baseline)
+  set_tests_properties(mmsg.bench.baseline PROPERTIES LABELS benchmark TIMEOUT 180)
+endif()

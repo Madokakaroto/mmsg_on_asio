@@ -1,3 +1,6 @@
+// Copyright (c) 2026-12-20 180185184@qq.com
+// SPDX-License-Identifier: BSL-1.0
+
 #ifndef ASIO_MMSG_RECVMMSG_HPP
 #define ASIO_MMSG_RECVMMSG_HPP
 
@@ -8,8 +11,7 @@
 #include <asio/async_result.hpp>
 #include <asio/completion_condition.hpp>
 #include <asio/default_completion_token.hpp>
-#include <asio/detail/throw_error.hpp>
-#include <asio/error.hpp>
+#include <asio/error_code.hpp>
 #include <cstddef>
 #include <utility>
 
@@ -43,7 +45,7 @@ template <mmsg_detail::mmsg_view V, class R, class F>
            mmsg_detail::flag_arg<F>
 std::size_t recvmmsg_from(V v, R&& r, F f) {
   return mmsg_detail::sync_throw<mmsg_detail::kind::recv_from>(
-      std::move(v), std::forward<R>(r), static_cast<asio::socket_base::message_flags>(f),
+      std::move(v), std::forward<R>(r), mmsg_detail::normalize_flags(f),
       asio::transfer_all(), "recvmmsg_from");
 }
 
@@ -54,7 +56,7 @@ template <mmsg_detail::mmsg_view V, class R, class F>
 std::size_t recvmmsg_from(V v, R&& r, F f, asio::error_code& ec) {
   return mmsg_detail::sync_dispatch<mmsg_detail::kind::recv_from>(
       std::move(v), std::forward<R>(r),
-      static_cast<asio::socket_base::message_flags>(f), ec);
+      mmsg_detail::normalize_flags(f), ec);
 }
 
 template <mmsg_detail::mmsg_view V, class R, class C>
@@ -82,7 +84,7 @@ template <mmsg_detail::mmsg_view V, class R, class F, class C>
 std::size_t recvmmsg_from(V v, R&& r, F f, C cond) {
   return mmsg_detail::sync_throw<mmsg_detail::kind::recv_from>(
       std::move(v), std::forward<R>(r),
-      static_cast<asio::socket_base::message_flags>(f), std::move(cond),
+      mmsg_detail::normalize_flags(f), std::move(cond),
       "recvmmsg_from");
 }
 
@@ -93,7 +95,7 @@ template <mmsg_detail::mmsg_view V, class R, class F, class C>
 std::size_t recvmmsg_from(V v, R&& r, F f, C cond, asio::error_code& ec) {
   return mmsg_detail::sync_dispatch<mmsg_detail::kind::recv_from>(
       std::move(v), std::forward<R>(r),
-      static_cast<asio::socket_base::message_flags>(f), std::move(cond), ec);
+      mmsg_detail::normalize_flags(f), std::move(cond), ec);
 }
 
 template <mmsg_detail::mmsg_view V, class R,
@@ -121,7 +123,7 @@ decltype(auto) async_recvmmsg_from(
     Token&& t = asio::default_completion_token_t<typename V::executor_type>{}) {
   return mmsg_detail::async_dispatch<mmsg_detail::kind::recv_from>(
       std::move(v), std::forward<R>(r),
-      static_cast<asio::socket_base::message_flags>(f), asio::transfer_all(),
+      mmsg_detail::normalize_flags(f), asio::transfer_all(),
       std::forward<Token>(t));
 }
 
@@ -149,7 +151,7 @@ decltype(auto) async_recvmmsg_from(
     Token&& t = asio::default_completion_token_t<typename V::executor_type>{}) {
   return mmsg_detail::async_dispatch<mmsg_detail::kind::recv_from>(
       std::move(v), std::forward<R>(r),
-      static_cast<asio::socket_base::message_flags>(f), std::move(cond),
+      mmsg_detail::normalize_flags(f), std::move(cond),
       std::forward<Token>(t));
 }
 
@@ -178,7 +180,7 @@ template <mmsg_detail::mmsg_view V, class R, class F>
 std::size_t recvmmsg(V v, R&& r, F f) {
   return mmsg_detail::sync_throw<mmsg_detail::kind::recv>(
       std::move(v), std::forward<R>(r),
-      static_cast<asio::socket_base::message_flags>(f), asio::transfer_all(),
+      mmsg_detail::normalize_flags(f), asio::transfer_all(),
       "recvmmsg");
 }
 
@@ -189,7 +191,7 @@ template <mmsg_detail::mmsg_view V, class R, class F>
 std::size_t recvmmsg(V v, R&& r, F f, asio::error_code& ec) {
   return mmsg_detail::sync_dispatch<mmsg_detail::kind::recv>(
       std::move(v), std::forward<R>(r),
-      static_cast<asio::socket_base::message_flags>(f), ec);
+      mmsg_detail::normalize_flags(f), ec);
 }
 
 template <mmsg_detail::mmsg_view V, class R, class C>
@@ -217,7 +219,7 @@ template <mmsg_detail::mmsg_view V, class R, class F, class C>
 std::size_t recvmmsg(V v, R&& r, F f, C cond) {
   return mmsg_detail::sync_throw<mmsg_detail::kind::recv>(
       std::move(v), std::forward<R>(r),
-      static_cast<asio::socket_base::message_flags>(f), std::move(cond),
+      mmsg_detail::normalize_flags(f), std::move(cond),
       "recvmmsg");
 }
 
@@ -228,7 +230,7 @@ template <mmsg_detail::mmsg_view V, class R, class F, class C>
 std::size_t recvmmsg(V v, R&& r, F f, C cond, asio::error_code& ec) {
   return mmsg_detail::sync_dispatch<mmsg_detail::kind::recv>(
       std::move(v), std::forward<R>(r),
-      static_cast<asio::socket_base::message_flags>(f), std::move(cond), ec);
+      mmsg_detail::normalize_flags(f), std::move(cond), ec);
 }
 
 template <mmsg_detail::mmsg_view V, class R,
@@ -256,7 +258,7 @@ decltype(auto) async_recvmmsg(
     Token&& t = asio::default_completion_token_t<typename V::executor_type>{}) {
   return mmsg_detail::async_dispatch<mmsg_detail::kind::recv>(
       std::move(v), std::forward<R>(r),
-      static_cast<asio::socket_base::message_flags>(f), asio::transfer_all(),
+      mmsg_detail::normalize_flags(f), asio::transfer_all(),
       std::forward<Token>(t));
 }
 
@@ -284,7 +286,7 @@ decltype(auto) async_recvmmsg(
     Token&& t = asio::default_completion_token_t<typename V::executor_type>{}) {
   return mmsg_detail::async_dispatch<mmsg_detail::kind::recv>(
       std::move(v), std::forward<R>(r),
-      static_cast<asio::socket_base::message_flags>(f), std::move(cond),
+      mmsg_detail::normalize_flags(f), std::move(cond),
       std::forward<Token>(t));
 }
 

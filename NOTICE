@@ -1,0 +1,13 @@
+mmsg_on_asio
+Copyright (c) 2026-12-20 180185184@qq.com
+Distributed under the Boost Software License, Version 1.0. See LICENSE.
+
+Standalone Asio 1.38.2 (8806a6803cde7054c3049d3666d3ec36786568c5)
+Copyright (c) 2003-2026 Christopher M. Kohlhoff (chris at kohlhoff dot com)
+Distributed under the Boost Software License, Version 1.0. See LICENSE.
+
+The immediate-executor selection, operation completion and handler tracking
+in mmsg_on_asio follow Asio's reactive and IOCP UDP socket operations. See
+asio/detail/reactive_socket_service_base.hpp,
+asio/detail/reactive_socket_recvfrom_op.hpp, and
+asio/detail/win_iocp_socket_recvfrom_op.hpp in the Asio distribution.

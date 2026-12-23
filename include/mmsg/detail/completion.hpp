@@ -1,3 +1,6 @@
+// Copyright (c) 2026-12-20 180185184@qq.com
+// SPDX-License-Identifier: BSL-1.0
+
 #ifndef ASIO_MMSG_DETAIL_COMPLETION_HPP
 #define ASIO_MMSG_DETAIL_COMPLETION_HPP
 
@@ -6,9 +9,11 @@
 #include <asio/detail/bind_handler.hpp>
 #include <asio/detail/fenced_block.hpp>
 #include <asio/detail/handler_alloc_helpers.hpp>
+#include <asio/detail/handler_tracking.hpp>
 #include <asio/detail/handler_work.hpp>
 #include <asio/detail/memory.hpp>
 #include <asio/detail/operation.hpp>
+#include <asio/error.hpp>
 #include <memory>
 #include <type_traits>
 
@@ -41,11 +46,11 @@ enum class delivery { abandon, normal, immediate };
 //    local binder, releases the op, then dispatches through handler_work.
 //  - immediate: same, but dispatches through immediate_handler_work using the
 //    still-valid io_ex pointer.
-template <class Op>
-void finish_op(Op* o, delivery mode, const EC& ec, N bytes,
-               const void* io_ex) {
+template <delivery Mode, class Op>
+void finish_op(Op* o, const EC& ec, N bytes, const void* io_ex = nullptr) {
   using handler_type = typename Op::handler_type;
 
+  ASIO_HANDLER_COMPLETION((*o));
   typename Op::ptr p{asio::detail::addressof(o->handler_), o, o};
 
   // Take ownership of the op's outstanding work before releasing the op. The
@@ -54,35 +59,47 @@ void finish_op(Op* o, delivery mode, const EC& ec, N bytes,
   auto w(static_cast<asio::detail::handler_work<
               handler_type, typename Op::io_executor_type>&&>(o->work_));
 
-  if (mode == delivery::abandon) {
+  if constexpr (Mode == delivery::abandon) {
     // Move the handler into a local object so it outlives the op deallocation.
     handler_type local(static_cast<handler_type&&>(o->handler_));
     p.h = asio::detail::addressof(local);
     p.reset();
-    return;
-  }
-
-  const outcome r = o->resolve(ec, bytes);
-  if (!r.ec && r.count > 0)
-    o->commit(r.count);
-
-  asio::detail::binder2<handler_type, EC, N> b(o->handler_, r.ec, r.count);
-  p.h = asio::detail::addressof(b.handler_);
-
-  if (mode == delivery::normal) {
-    p.reset();
-
-    asio::detail::fenced_block block(asio::detail::fenced_block::half);
-    w.complete(b, b.handler_);
   } else {
-    asio::detail::immediate_handler_work<handler_type,
-                                         typename Op::io_executor_type>
-        iw(static_cast<asio::detail::handler_work<
-               handler_type, typename Op::io_executor_type>&&>(w));
-    p.reset();
+    outcome r = o->resolve(ec, bytes);
+    ASIO_ERROR_LOCATION(r.ec);
+    if (!r.ec && r.count > 0)
+      o->commit(r.count);
 
-    iw.complete(b, b.handler_, io_ex);
+    asio::detail::binder2<handler_type, EC, N> b(o->handler_, r.ec, r.count);
+    p.h = asio::detail::addressof(b.handler_);
+
+    if constexpr (Mode == delivery::normal) {
+      p.reset();
+
+      asio::detail::fenced_block block(asio::detail::fenced_block::half);
+      ASIO_HANDLER_INVOCATION_BEGIN((b.arg1_, b.arg2_));
+      w.complete(b, b.handler_);
+      ASIO_HANDLER_INVOCATION_END;
+    } else {
+      asio::detail::immediate_handler_work<handler_type,
+                                           typename Op::io_executor_type>
+          iw(static_cast<asio::detail::handler_work<
+                 handler_type, typename Op::io_executor_type>&&>(w));
+      p.reset();
+
+      ASIO_HANDLER_INVOCATION_BEGIN((b.arg1_, b.arg2_));
+      iw.complete(b, b.handler_, io_ex);
+      ASIO_HANDLER_INVOCATION_END;
+    }
   }
+}
+
+template <class Op>
+void finish_op(Op* o, void* owner, const EC& ec, N bytes) {
+  if (owner)
+    finish_op<delivery::normal>(o, ec, bytes);
+  else
+    finish_op<delivery::abandon>(o, ec, bytes);
 }
 
 } // namespace asio::mmsg::detail

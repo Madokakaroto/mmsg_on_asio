@@ -5,6 +5,7 @@
 #include <asio/io_context.hpp>
 #include <asio/ip/udp.hpp>
 #include <array>
+#include <cstdio>
 #include <cstring>
 #include <string_view>
 #include <vector>
@@ -45,7 +46,11 @@ int run_p01() {
                    asio::const_buffer(storage.data() + 3, 5)};
     msg.destination = udp::endpoint(asio::ip::address_v4::loopback(), 1234);
     batch_result<kind::send_to> out;
-    out.reset(1);
+    if (!out.reset(1)) {
+      std::fprintf(stderr, "P01 [send_to] expected reset success, "
+                           "got allocation failure\n");
+      return 8;
+    }
     ::mmsghdr h{};
     h.msg_len = 777;
     h.msg_hdr.msg_flags = 99;
@@ -69,7 +74,11 @@ int run_p01() {
     msg.buffers = {asio::mutable_buffer(storage.data(), 3),
                    asio::mutable_buffer(storage.data() + 3, 5)};
     batch_result<kind::recv_from> out;
-    out.reset(1);
+    if (!out.reset(1)) {
+      std::fprintf(stderr, "P01 [recv_from] expected reset success, "
+                           "got allocation failure\n");
+      return 9;
+    }
     ::mmsghdr h{};
     slot_layout slot{};
     slot.segments = 2;
@@ -89,7 +98,11 @@ int run_p01() {
     desc msg{};
     msg.buffers = {asio::const_buffer(storage.data(), 3)};
     batch_result<kind::send> out;
-    out.reset(1);
+    if (!out.reset(1)) {
+      std::fprintf(stderr, "P01 [send] expected reset success, "
+                           "got allocation failure\n");
+      return 10;
+    }
     ::mmsghdr h{};
     h.msg_hdr.msg_name = storage.data();
     h.msg_hdr.msg_namelen = 42;
@@ -162,7 +175,7 @@ int run_p02() {
       return 5;
   }
 
-  // FI05: non-negative return decoding — a non-empty request that returns 0
+  // FI05: non-negative return decoding, a non-empty request that returns 0
   // makes no progress (would_block, 0); an empty request is a successful
   // zero-datagram completion; positive counts are successes.
   {

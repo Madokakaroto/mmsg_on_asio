@@ -1,3 +1,6 @@
+// Copyright (c) 2026-12-20 180185184@qq.com
+// SPDX-License-Identifier: BSL-1.0
+
 #ifndef ASIO_MMSG_DETAIL_WIN_IOCP_MMSG_OP_HPP
 #define ASIO_MMSG_DETAIL_WIN_IOCP_MMSG_OP_HPP
 
@@ -51,7 +54,8 @@ public:
   void arm_slot0(N capacity) {
     phase_ = phase::slot0;
     msgs_ = msgs_.first(1);
-    results_.reset(1);
+    static_assert(inline_batch_size >= 1);
+    (void)results_.reset(1);
     slot0_capacity_ = capacity;
     if constexpr (K == kind::recv_from)
       slot0_addrlen_ = static_cast<int>(results_[0].source().capacity());
@@ -98,14 +102,13 @@ public:
   static void do_complete(void* owner, asio::detail::operation* base,
                           const asio::error_code& ec, std::size_t bytes) {
     auto* o = static_cast<win_iocp_mmsg_op*>(base);
-    finish_op(o, owner ? delivery::normal : delivery::abandon, ec, bytes,
-              nullptr);
+    finish_op(o, owner, ec, bytes);
   }
 
   static void do_immediate(asio::detail::operation* base, bool,
                            const void* io_ex) {
     auto* o = static_cast<win_iocp_mmsg_op*>(base);
-    finish_op(o, delivery::immediate, EC{}, 0, io_ex);
+    finish_op<delivery::immediate>(o, EC{}, 0, io_ex);
   }
 
   phase phase_ = phase::ready;

@@ -1,9 +1,13 @@
+// Copyright (c) 2026-12-20 180185184@qq.com
+// SPDX-License-Identifier: BSL-1.0
+
 #ifndef ASIO_MMSG_DETAIL_BATCH_RESULT_HPP
 #define ASIO_MMSG_DETAIL_BATCH_RESULT_HPP
 
 #include <mmsg/detail/config.hpp>
 #include <mmsg/detail/message_traits.hpp>
 #include <mmsg/detail/small_mmsg_list.hpp>
+#include <mmsg/mmsg_types.hpp>
 #include <asio/error.hpp>
 #include <asio/ip/udp.hpp>
 #include <asio/socket_base.hpp>
@@ -39,7 +43,7 @@ inline plan_step preflight(asio::socket_base::message_flags flags, N size,
     return {{}, 0};
   if (!open)
     return {asio::error::bad_descriptor, 0};
-  return {{}, std::min<N>(size, 1024)};
+  return {{}, (std::min)(size, asio::mmsg::max_batch_size)};
 }
 
 // Single-round result: any progress clears the error; zero progress keeps it.
@@ -88,10 +92,12 @@ struct slot_result : slot_result_impl<K> {};
 template <kind K>
 class batch_result {
 public:
-  void reset(N n) {
-    slots_.reset(n);
+  [[nodiscard]] bool reset(N n) noexcept {
+    if (!slots_.reset(n))
+      return false;
     for (N i = 0; i < n; ++i)
       slots_[i] = slot_result<K>{};
+    return true;
   }
 
   slot_result<K>& operator[](N i) noexcept { return slots_[i]; }
@@ -101,7 +107,7 @@ public:
 
   template <class M>
   void commit(std::span<M> msgs, N k) const {
-    k = std::min(k, slots_.size());
+    k = (std::min)(k, slots_.size());
     for (N i = 0; i < k; ++i) {
       msgs[i].bytes_transferred = slots_[i].bytes;
       if constexpr (is_receive_v<K>) {

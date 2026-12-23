@@ -125,7 +125,7 @@ concept can_async_recv_temp_vector = requires(V& v) {
 };
 static_assert(!can_async_recv_temp_vector<udp_mmsg_view>);
 
-// T01: default token — the operation is created from a temporary view while a
+// T01: default token, the operation is created from a temporary view while a
 // non-empty packet is already queued. Before starting: the queue is still
 // readable and the descriptor sentinel is untouched. After starting: one
 // completion, ({}, 1), payload written back.
@@ -200,7 +200,7 @@ int run_t01() {
   return 0;
 }
 
-// T02: explicit deferred — a destroyed unstarted operation neither consumes the
+// T02: explicit deferred, a destroyed unstarted operation neither consumes the
 // queued packet nor writes results; a living lvalue vector and a temporary
 // span start successfully.
 int run_t02() {
@@ -292,7 +292,7 @@ int run_t02() {
   return 0;
 }
 
-// T03: use_awaitable — co_await returns N; invalid flags throw system_error
+// T03: use_awaitable, co_await returns N; invalid flags throw system_error
 // with the exact code; one read/write chain resumes once.
 int run_t03() {
   asio::io_context io;
@@ -391,7 +391,7 @@ asio::awaitable<void> t04_adapted_chain_impl(SendView send_view,
     *completed = static_cast<int>(sent + received);
 }
 
-// T04: use_awaitable_t<>::as_default_on — adapt the *socket* first (before any
+// T04: use_awaitable_t<>::as_default_on, adapt the *socket* first (before any
 // view borrows it), then construct the view through CTAD from the adapted
 // socket. The deduced executor type must equal the adapted socket's executor,
 // and no-token calls must co_await directly.
@@ -442,7 +442,7 @@ int run_t04() {
 }
 
 // T05 (FX06 follow-up): as_default_on with use_awaitable_t<>,
-// as_tuple_t<use_awaitable_t<>> and deferred_t — the original socket is not
+// as_tuple_t<use_awaitable_t<>> and deferred_t. The original socket is not
 // transferred; result shapes match. Every group keeps the send/receive results
 // and completion counts, uses a distinct non-empty payload, checks run_case,
 // the final completion count, each await's count, the tuple ecs, and that the
@@ -479,12 +479,11 @@ asio::awaitable<void> t05_tuple_chain(SendView send_view, RecvView recv_view,
 }
 
 // T05 result validator: completions==1, both counts 1, both ecs empty,
-// written length and payload match, source is the sender.
+// written length matches and the source is the sender.
 inline bool t05_result_ok(const asio::error_code& send_ec,
                           std::size_t sent, const asio::error_code& recv_ec,
                           std::size_t received, int completions,
-                          std::size_t written, char expected_char,
-                          bool source_ok) {
+                          std::size_t written, bool source_ok) {
   return completions == 1 && !send_ec && !recv_ec && sent == 1 &&
          received == 1 && written == 1 && source_ok;
 }
@@ -507,22 +506,22 @@ int run_t05() {
       return match;
     };
     if (!check("good", true,
-               t05_result_ok(ok, 1, ok, 1, 1, 1, 'x', true)))
+               t05_result_ok(ok, 1, ok, 1, 1, 1, true)))
       return 90;
     if (!check("completions=0", false,
-               t05_result_ok(ok, 1, ok, 1, 0, 1, 'x', true)))
+               t05_result_ok(ok, 1, ok, 1, 0, 1, true)))
       return 91;
     if (!check("recv_ec=invalid_argument", false,
-               t05_result_ok(ok, 1, bad, 1, 1, 1, 'x', true)))
+               t05_result_ok(ok, 1, bad, 1, 1, 1, true)))
       return 92;
     if (!check("sent=2", false,
-               t05_result_ok(ok, 2, ok, 1, 1, 1, 'x', true)))
+               t05_result_ok(ok, 2, ok, 1, 1, 1, true)))
       return 93;
     if (!check("written=2", false,
-               t05_result_ok(ok, 1, ok, 1, 1, 2, 'x', true)))
+               t05_result_ok(ok, 1, ok, 1, 1, 2, true)))
       return 94;
     if (!check("source_ok=false", false,
-               t05_result_ok(ok, 1, ok, 1, 1, 1, 'x', false)))
+               t05_result_ok(ok, 1, ok, 1, 1, 1, false)))
       return 95;
   }
 
@@ -568,7 +567,7 @@ int run_t05() {
                  sender.is_open() ? 1 : 0, receiver.is_open() ? 1 : 0);
     if (!ok || !content_ok ||
         !t05_result_ok({}, sent, {}, received, completions,
-                        rx[0].bytes_transferred, '1', source_ok)) {
+                        rx[0].bytes_transferred, source_ok)) {
       std::fprintf(stderr,
                    "T05 [awaitable] rejected: expected ok=1 completions=1 "
                    "sent=1 received=1 written=1 content=1 source_ok=1; got "
@@ -627,7 +626,7 @@ int run_t05() {
                  rx[0].bytes_transferred, storage[0], source_ok ? 1 : 0);
     if (!ok || !content_ok ||
         !t05_result_ok(send_ec, sent, recv_ec, received, completions,
-                       rx[0].bytes_transferred, '2', source_ok)) {
+                       rx[0].bytes_transferred, source_ok)) {
       std::fprintf(stderr,
                    "T05 [tuple] rejected: expected ok=1 completions=1 sent=1 "
                    "received=1 send_ec=ok recv_ec=ok written=1 content=1 "
@@ -704,7 +703,7 @@ int run_t05() {
                  sender.is_open() ? 1 : 0, receiver.is_open() ? 1 : 0);
     if (send_calls != 1 || recv_calls != 1 || !content_ok ||
         !t05_result_ok(send_ec, sent, recv_ec, received, 1,
-                       rx[0].bytes_transferred, '3', source_ok)) {
+                       rx[0].bytes_transferred, source_ok)) {
       std::fprintf(stderr,
                    "T05 [deferred] rejected: expected send_calls=1 "
                    "recv_calls=1 send=(ok,1) recv=(ok,1) written=1 content=1 "
@@ -1088,7 +1087,8 @@ int run_t08() {
                           recv_view.async_recvmmsg_from_some(
                               rx, asio::as_tuple(asio::use_awaitable)) ||
                           t08_observed_wait(timer, &wait_rec));
-                      index = result.index();
+                      index = result.valueless_by_exception()
+                                  ? -1 : static_cast<int>(result.index());
                     }(),
                     &completions);
     } catch (const std::exception& e) {
@@ -1165,7 +1165,8 @@ int run_t08() {
                           recv_view.async_recvmmsg_from_some(
                               rx, asio::as_tuple(asio::use_awaitable)) ||
                           t08_observed_wait(timer, &wait_rec));
-                      index = result.index();
+                      index = result.valueless_by_exception()
+                                  ? -1 : static_cast<int>(result.index());
                       if (index == 0) {
                         auto [ec, n] = std::get<0>(result);
                         read_ec = ec;
@@ -1246,7 +1247,7 @@ int run_t08() {
   return 0;
 }
 
-// T09 (FX06 follow-up): operator&& — one read and one write on the same
+// T09 (FX06 follow-up): operator&& with one read and one write on the same
 // socket, echoed by a native asynchronous peer. The peer's receive is armed
 // before entering the coroutine; it verifies ec/2 bytes/source and only then
 // sends the echo back. Both native callbacks check errors, byte counts and
@@ -1851,7 +1852,7 @@ int run_t10() {
 }
 
 // T11 (FL04 + FX06 follow-up): bind_executor(strand) with move-only handler
-// and bind_allocator — observe the real op allocation, release-before-callback
+// and bind_allocator to observe the real op allocation, release-before-callback
 // and teardown reclamation across success / cancellation / destruction.
 //
 // Each group keeps the allocation log, signal, descriptors, callback record
@@ -1907,7 +1908,7 @@ int run_t11() {
         : calls(c), on_strand(os), out_ec(ec), out_n(n), alloc_seq(seq),
           alloc_freed_at_call(freed), log(l), strand(s), resource(dtor) {}
     move_only(move_only&&) = default;
-    move_only& operator=(move_only&&) = default;
+    move_only& operator=(move_only&&) = delete;
     move_only(const move_only&) = delete;
     move_only& operator=(const move_only&) = delete;
 

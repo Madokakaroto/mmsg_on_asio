@@ -1,7 +1,11 @@
+// Copyright (c) 2026-12-20 180185184@qq.com
+// SPDX-License-Identifier: BSL-1.0
+
 #ifndef ASIO_MMSG_DETAIL_REACTIVE_IMPL_REACTIVE_MMSG_SERVICE_IPP
 #define ASIO_MMSG_DETAIL_REACTIVE_IMPL_REACTIVE_MMSG_SERVICE_IPP
 
 #include <mmsg/detail/reactive/reactive_mmsg_service.hpp>
+#include <asio/detail/handler_tracking.hpp>
 
 namespace asio::mmsg::detail {
 
@@ -35,14 +39,22 @@ void reactive_mmsg_service<P>::async_some(implementation_type& impl,
                         op::ptr::allocate(handler), nullptr};
   p.p = new (p.v) op(impl.socket_, msgs.first(step.limit), handler, io_ex);
   p.p->ec_ = step.ec;
+  ASIO_HANDLER_CREATION((reactor_.context(), *p.p, "socket", &impl,
+                         impl.socket_, async_operation_name<K>()));
 
   if (!noop) {
-    try {
+#if !defined(ASIO_NO_EXCEPTIONS)
+    try
+#endif
+    {
       arm_cancel<K>(impl, *p.p, slot);
-    } catch (...) {
+    }
+#if !defined(ASIO_NO_EXCEPTIONS)
+    catch (...) {
       release_op<op>(p)->destroy();
       throw;
     }
+#endif
   }
 
   start<K>(impl, release_op<op>(p), is_continuation, noop, io_ex);

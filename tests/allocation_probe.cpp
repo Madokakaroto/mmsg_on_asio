@@ -136,11 +136,21 @@ inline void* aligned_alloc_impl(std::size_t n, std::size_t alignment) {
 #endif
 }
 
+// Keep the malloc/free implementation behind the replaceable delete calls.
+// GCC otherwise reasons about an inlined free as if the paired new were the
+// standard allocator, even though this translation unit replaces both.
+#if defined(__GNUC__) && !defined(__clang__)
+[[gnu::noinline]]
+#endif
+void free_impl(void* p) noexcept {
+  std::free(p);
+}
+
 inline void aligned_free_impl(void* p) noexcept {
 #if defined(_WIN32)
   ::_aligned_free(p);
 #else
-  std::free(p);
+  free_impl(p);
 #endif
 }
 
@@ -180,17 +190,49 @@ void* operator new[](std::size_t n, std::align_val_t al) {
   return aligned_alloc_impl(n, effective_alignment(al));
 }
 
+// Route nothrow requests through the same counted allocator as their deletes.
+void* operator new(std::size_t n, const std::nothrow_t&) noexcept {
+  try {
+    return ::operator new(n);
+  } catch (const std::bad_alloc&) {
+    return nullptr;
+  }
+}
+void* operator new[](std::size_t n, const std::nothrow_t&) noexcept {
+  try {
+    return ::operator new[](n);
+  } catch (const std::bad_alloc&) {
+    return nullptr;
+  }
+}
+void* operator new(std::size_t n, std::align_val_t al,
+                   const std::nothrow_t&) noexcept {
+  try {
+    return ::operator new(n, al);
+  } catch (const std::bad_alloc&) {
+    return nullptr;
+  }
+}
+void* operator new[](std::size_t n, std::align_val_t al,
+                     const std::nothrow_t&) noexcept {
+  try {
+    return ::operator new[](n, al);
+  } catch (const std::bad_alloc&) {
+    return nullptr;
+  }
+}
+
 void operator delete(void* p) noexcept {
-  std::free(p);
+  free_impl(p);
 }
 void operator delete[](void* p) noexcept {
-  std::free(p);
+  free_impl(p);
 }
 void operator delete(void* p, std::size_t) noexcept {
-  std::free(p);
+  free_impl(p);
 }
 void operator delete[](void* p, std::size_t) noexcept {
-  std::free(p);
+  free_impl(p);
 }
 void operator delete(void* p, std::align_val_t) noexcept {
   aligned_free_impl(p);
@@ -202,6 +244,18 @@ void operator delete(void* p, std::size_t, std::align_val_t) noexcept {
   aligned_free_impl(p);
 }
 void operator delete[](void* p, std::size_t, std::align_val_t) noexcept {
+  aligned_free_impl(p);
+}
+void operator delete(void* p, const std::nothrow_t&) noexcept {
+  free_impl(p);
+}
+void operator delete[](void* p, const std::nothrow_t&) noexcept {
+  free_impl(p);
+}
+void operator delete(void* p, std::align_val_t, const std::nothrow_t&) noexcept {
+  aligned_free_impl(p);
+}
+void operator delete[](void* p, std::align_val_t, const std::nothrow_t&) noexcept {
   aligned_free_impl(p);
 }
 
@@ -524,20 +578,21 @@ int run_fm01() {
   // ---- 5. Zero-size allocation is still a valid pointer and counted. ----
   {
     alloc_snapshot snap{};
-    void* p = nullptr;
+    bool nonnull = false;
     {
       measure_window w;
-      p = ::operator new(0);
+      void* p = ::operator new(0);
+      nonnull = p != nullptr;
       sink = reinterpret_cast<std::uintptr_t>(p);
       snap = w.snapshot();
       ::operator delete(p);
     }
-    if (p == nullptr || snap.plain_calls != 1 || snap.plain_bytes != 0) {
+    if (!nonnull || snap.plain_calls != 1 || snap.plain_bytes != 0) {
       std::fprintf(stderr,
                    "FM01 [zero-size] expected non-null pointer and "
-                   "plain_calls=1 plain_bytes=0; got p=%p calls=%llu "
+                   "plain_calls=1 plain_bytes=0; got nonnull=%d calls=%llu "
                    "bytes=%llu\n",
-                   p, snap.plain_calls, snap.plain_bytes);
+                   nonnull ? 1 : 0, snap.plain_calls, snap.plain_bytes);
       return 24;
     }
   }
@@ -592,8 +647,7 @@ struct arena_state {
     void* aligned = std::align(alignment, bytes ? bytes : 1, base, space);
     if (aligned == nullptr)
       throw std::bad_alloc();
-    const std::size_t offset =
-        static_cast<unsigned char*>(aligned) - storage;
+    const std::size_t offset = capacity - space;
     used = offset + (bytes ? bytes : 1);
     if (used > capacity)
       throw std::bad_alloc();
@@ -766,7 +820,7 @@ int run_fm02() {
   return 0;
 }
 
-// ---- FM03: same async window — 32 zero extra allocation vs 33 overflow ----
+// ---- FM03: same async window, 32 zero extra allocation vs 33 overflow ----
 struct measure_async_result {
   int calls = 0;
   asio::error_code ec{};

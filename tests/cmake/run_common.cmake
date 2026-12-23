@@ -422,7 +422,10 @@ endfunction()
 function(fx01_build build_dir target out_var log_name)
   set(cmd_args --build "${build_dir}" --config "${CONFIG}" --target "${target}")
   string(REPLACE ";" " " cmd_text "${CMAKE_COMMAND};${cmd_args}")
+  # cmake --build emits UTF-8. Keep localized linker diagnostics intact
+  # when execute_process would otherwise decode them with the console code page.
   execute_process(COMMAND "${CMAKE_COMMAND}" ${cmd_args}
+    ENCODING UTF-8
     RESULT_VARIABLE build_result OUTPUT_VARIABLE build_out ERROR_VARIABLE build_err)
   set(log_text "${build_out}\n${build_err}")
   fx01_write_stage_log("${build_dir}/${log_name}" "${cmd_text}" "${build_result}" "${log_text}")

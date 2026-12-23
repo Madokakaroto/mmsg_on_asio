@@ -204,7 +204,7 @@ int run_r02() {
   return 0;
 }
 
-// R03: handler layer — destroy after success commits nothing and calls no one;
+// R03: handler layer, destroy after success commits nothing and calls no one;
 // a normal complete releases the op before the handler runs.
 int run_r03() {
   asio::io_context io;
@@ -357,7 +357,7 @@ int run_r04() {
   return 0;
 }
 
-// R05 (R05-R2): start callback selection — default/explicit immediate x
+// R05 (R05-R2): start callback selection, default/explicit immediate x
 // noop/pre-queued packet, plus a fifth default-pending group that restores
 // the direct start suspend-then-wake control. Each scenario uses fresh
 // io/other contexts, a stable local I/O executor, a real reactive_mmsg_op
@@ -738,7 +738,7 @@ int run_r06() {
   return 0;
 }
 
-// R07: async_some<send_to> — two packets in one completion; invalid flags
+// R07: async_some<send_to> with two packets in one completion; invalid flags
 // noop; default and custom immediate executor.
 int run_r07() {
   asio::io_context io;
@@ -807,7 +807,6 @@ int run_r07() {
     record_state state;
     auto bound = asio::bind_immediate_executor(
         other_io.get_executor(), recording_handler(&state));
-    using bound_handler = decltype(bound);
     std::array<send_desc, 1> one{};
     one[0].buffers = asio::buffer(p1);
     one[0].destination = recv1.local_endpoint();

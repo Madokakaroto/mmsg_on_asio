@@ -1,3 +1,6 @@
+// Copyright (c) 2026-12-20 180185184@qq.com
+// SPDX-License-Identifier: BSL-1.0
+
 #ifndef ASIO_MMSG_DETAIL_REACTIVE_MMSG_OP_HPP
 #define ASIO_MMSG_DETAIL_REACTIVE_MMSG_OP_HPP
 
@@ -9,6 +12,7 @@
 #include <mmsg/detail/mmsg_ops.hpp>
 #include <asio/detail/fenced_block.hpp>
 #include <asio/detail/handler_alloc_helpers.hpp>
+#include <asio/detail/handler_tracking.hpp>
 #include <asio/detail/handler_work.hpp>
 #include <asio/detail/reactor_op.hpp>
 #include <span>
@@ -36,6 +40,7 @@ public:
     auto* o = static_cast<reactive_mmsg_op_base*>(base);
     small_mmsg_list list;
     outcome res = try_batch<K>(o->socket_, o->msgs_, list, o->results_);
+    ASIO_HANDLER_REACTOR_OPERATION((*o, "mmsg_batch", res.ec));
     if (res.count > 0) {
       o->ec_.clear();
       o->bytes_transferred_ = res.count;
@@ -81,14 +86,13 @@ public:
   static void do_complete(void* owner, asio::detail::operation* base,
                           const asio::error_code& ec, std::size_t bytes) {
     auto* o = static_cast<reactive_mmsg_op*>(base);
-    finish_op(o, owner ? delivery::normal : delivery::abandon, ec, bytes,
-              nullptr);
+    finish_op(o, owner, ec, bytes);
   }
 
   static void do_immediate(asio::detail::operation* base, bool,
                            const void* io_ex) {
     auto* o = static_cast<reactive_mmsg_op*>(base);
-    finish_op(o, delivery::immediate, EC{}, 0, io_ex);
+    finish_op<delivery::immediate>(o, EC{}, 0, io_ex);
   }
 
   Handler handler_;
