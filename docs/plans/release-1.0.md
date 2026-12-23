@@ -38,8 +38,8 @@
 
 - 只用 CMake ≥3.21、Presets、CTest 和项目内正式 C++ / CMake 夹具。暂缓 CI/CD；不新增 Python、临时构建/解析脚本、证据平台或台账。旧测试不按文件重写；禁止修改 Asio、模拟内核完成、削弱断言或改超时换绿。
 - 对齐 Asio：默认 Header-only，`ASIO_SEPARATE_COMPILATION`，`ASIO_DYN_LINK`，各自再分异常开/关。共用 `ASIO_DECL`、`ASIO_SOURCE`、`ASIO_NO_EXCEPTIONS`。本库不再代编 Asio；提供与宿主共建共享库的用法，不另造 `mmsg.dll` 或承诺跨编译器 ABI。支持的 Asio 基线固定到 1.38.2。
-- Windows x64 IOCP、Linux x86_64 / AArch64 epoll：原生测试。Android arm64-v8a API 24：按 **Tier-2 交叉编译链接**准备，运行 `NOT-RUN`，不得在宿主执行。**用户尚需确认 Android 定级**，最迟 RC01；若要实机运行，另定设备、用例和授权。
-- **用户尚需选择许可证和版权署名**（建议 BSL-1.0，见 PUB01），决定公开范围；未确认前可做 G01–G05、G07。禁止自行填写所有者或全仓清理。公开 Git 历史与发布不含历史的源码包是两个选择。
+- Windows x64 IOCP、Linux x86_64 / AArch64 epoll 走原生测试。Android arm64-v8a / API 24 定为 **Tier-2 交叉编译链接**，基线采用 bootstrap 的 Windows x64 工具链（NDK r30、Clang 21.0.0、CMake 3.31.10、Ninja 1.13.2）。Android 14 / API 34 容器的开发运行结果单独记录，正式交叉构建按 RC05 验收。
+- 用户确认自有代码使用与 Asio 相同的 BSL-1.0，版权署名见 `NOTICE`，GitHub 仓库已由用户公开。源码包按 PUB03–04 核查和归档。
 - `is_open()`、`native_handle()` 先评估，不默认扩展接口。SBO 优化必须有测量依据；1.0 不承诺性能提升、全局零分配、全局 OOM 可恢复。先保持当前开发版本，RC01 才把**受测内容**升为 `1.0.0`，不得验收完再改版本。
 
 <a id="coverage"></a>

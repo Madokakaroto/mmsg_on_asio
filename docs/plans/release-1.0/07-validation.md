@@ -49,7 +49,7 @@ ctest --preset asan-ubsan -R "^mmsg[.](R05|R08|T08|T11|Q02|Q05|Q06|Q08|FM05|mode
 <a id="lab06"></a>
 ### [ ] LAB06 · Android 交叉构建入口与模板实例化
 
-- **前置 / 证据**：CFG01、PKG07、DOC02。当前原工程的消费者与模板对象来自不同 CMake 源入口；只构建 INTERFACE 目标没有验证意义。用已安装的 NDK（参考 r28c）、Ninja，`<NDK>` 换为本机绝对目录。下例为开发树，RC05 另选空的本轮树。
+- **前置 / 证据**：CFG01、PKG07、DOC02。消费者与模板对象来自不同 CMake 源入口。使用 bootstrap 中的 NDK r30、CMake 3.31.10 和 Ninja 1.13.2，`<NDK>` 换为 NDK 绝对目录。若 Ninja 未加入 `PATH`，为两条配置命令指定 `-DCMAKE_MAKE_PROGRAM=<Ninja>`。下例使用开发树，RC05 另选空目录。
 
 ```sh
 cmake -S tests/consumer -B build/android/consumer -G Ninja "-DCMAKE_TOOLCHAIN_FILE=<NDK>/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF

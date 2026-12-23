@@ -59,7 +59,7 @@ ctest --preset stress --repeat until-fail:20
 <a id="rc05"></a>
 ### [ ] RC05 · Android arm64-v8a / API 24
 
-- **前置 / 证据**：RC01、[LAB06](07-validation.md#lab06)。以 Tier-2 获确认为前提；若用户选择实机，须先另定运行卡，不能用本卡替代。
+- **前置 / 证据**：RC01、[LAB06](07-validation.md#lab06)。按已确认的 Tier-2 基线验收。开发树在 Android 14 / API 34 容器里实跑 35 项均通过，运行结果单独留档。
 - **验证**：用 RC 专用空目录执行 LAB06 两套配置、消费者实际链接、四个模板目标和符号检查。核 NDK、Clang、ABI、API 及 `ASIO_SEPARATE_COMPILATION` 的分离消费者。
 - **预期**：两消费者 compile+link 成功，四个目标覆盖预期实例化，`run NOT-RUN` 单独写明。未运行不计入原生用例数。缺 NDK 或链接失败阻断本项。
 
