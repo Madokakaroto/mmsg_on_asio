@@ -2,44 +2,29 @@ cmake_minimum_required(VERSION 3.21)
 project(mmsg_on_asio VERSION 1.0.0 LANGUAGES CXX)
 
 include(cmake/MmsgAsio.cmake)
-set(mmsg_requested_asio "${MMSG_ASIO_INCLUDE_DIR}")
-if(DEFINED CACHE{MMSG_ASIO_AUTO_INCLUDE_DIR} AND
-    mmsg_requested_asio STREQUAL "$CACHE{MMSG_ASIO_AUTO_INCLUDE_DIR}" AND
-    mmsg_requested_asio STREQUAL "$CACHE{MMSG_ASIO_INCLUDE_DIR}")
-  set(mmsg_requested_asio "")
-endif()
-mmsg_select_asio("${mmsg_requested_asio}" mmsg_asio_path mmsg_asio_target mmsg_asio_error)
+set(MMSG_ASIO_INCLUDE_DIR "" CACHE STRING
+  "Standalone Asio include directory (contains asio.hpp)")
+
+mmsg_resolve_asio(
+  REQUESTED_INCLUDE_DIR "${MMSG_ASIO_INCLUDE_DIR}"
+  BUNDLED_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/asio/include"
+  OUT_PATH mmsg_asio_path
+  OUT_TARGET mmsg_asio_target
+  OUT_ERROR mmsg_asio_error
+)
 if(mmsg_asio_error)
   message(FATAL_ERROR "${mmsg_asio_error}")
 endif()
 
+set(MMSG_RESOLVED_ASIO_INCLUDE_DIR "${mmsg_asio_path}" CACHE INTERNAL
+  "Resolved standalone Asio include directory used by mmsg_on_asio")
+
 if(mmsg_asio_target)
-  if(DEFINED CACHE{MMSG_ASIO_AUTO_INCLUDE_DIR} AND
-      "$CACHE{MMSG_ASIO_INCLUDE_DIR}" STREQUAL "$CACHE{MMSG_ASIO_AUTO_INCLUDE_DIR}")
-    unset(MMSG_ASIO_INCLUDE_DIR CACHE)
-  endif()
-  unset(MMSG_ASIO_AUTO_INCLUDE_DIR CACHE)
-  message(STATUS "mmsg_on_asio uses ${mmsg_asio_target}")
-else()
-  if(mmsg_requested_asio STREQUAL "")
-    set(mmsg_asio_path "${CMAKE_CURRENT_SOURCE_DIR}/third_party/asio/include")
-    if(NOT EXISTS "${mmsg_asio_path}/asio.hpp" OR
-        NOT EXISTS "${mmsg_asio_path}/asio/version.hpp")
-      message(FATAL_ERROR
-        "Standalone Asio not found. Run git submodule update --init third_party/asio, "
-        "set MMSG_ASIO_INCLUDE_DIR, or provide an Asio target.")
-    endif()
-    set(MMSG_ASIO_INCLUDE_DIR "${mmsg_asio_path}" CACHE PATH
-      "Standalone Asio include directory (contains asio.hpp)" FORCE)
-    set(MMSG_ASIO_AUTO_INCLUDE_DIR "${mmsg_asio_path}" CACHE INTERNAL
-      "Last automatically selected mmsg_on_asio Asio include directory")
-  else()
-    set(MMSG_ASIO_INCLUDE_DIR "${mmsg_asio_path}" CACHE PATH
-      "Standalone Asio include directory (contains asio.hpp)")
-    unset(MMSG_ASIO_AUTO_INCLUDE_DIR CACHE)
-  endif()
-  set(MMSG_ASIO_INCLUDE_DIR "${mmsg_asio_path}")
+  message(STATUS "mmsg_on_asio uses target ${mmsg_asio_target}")
+elseif(mmsg_asio_path)
   message(STATUS "mmsg_on_asio uses Asio headers at ${mmsg_asio_path}")
+else()
+  message(STATUS "mmsg_on_asio expects standalone Asio from consumer or toolchain")
 endif()
 
 find_package(Threads REQUIRED)
@@ -57,7 +42,7 @@ target_include_directories(mmsg_on_asio INTERFACE
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
 if(mmsg_asio_target)
   target_link_libraries(mmsg_on_asio INTERFACE "$<BUILD_INTERFACE:${mmsg_asio_target}>")
-else()
+elseif(mmsg_asio_path)
   target_include_directories(mmsg_on_asio SYSTEM INTERFACE
     "$<BUILD_INTERFACE:${mmsg_asio_path}>")
 endif()
@@ -109,12 +94,15 @@ if(PROJECT_IS_TOP_LEVEL)
   include(CTest)
   include(cmake/MmsgSanitizers.cmake)
   if(BUILD_TESTING)
-    if(NOT mmsg_asio_path)
+    if(NOT MMSG_RESOLVED_ASIO_INCLUDE_DIR)
       message(FATAL_ERROR
-        "The mmsg_on_asio test fixtures require MMSG_ASIO_INCLUDE_DIR. "
-        "Set it to the standalone Asio 1.38.2 include directory.")
+        "The mmsg_on_asio test suite requires MMSG_ASIO_INCLUDE_DIR or an initialized third_party/asio submodule.")
     endif()
     add_subdirectory(tests)
+  endif()
+  if((MMSG_BUILD_EXAMPLES OR MMSG_BUILD_BENCHMARKS) AND NOT mmsg_asio_path AND NOT mmsg_asio_target)
+    message(FATAL_ERROR
+      "Standalone Asio not found. Run git submodule update --init third_party/asio or set MMSG_ASIO_INCLUDE_DIR.")
   endif()
   if(MMSG_BUILD_EXAMPLES)
     add_subdirectory(examples)

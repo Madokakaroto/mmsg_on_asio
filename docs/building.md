@@ -19,19 +19,26 @@ add_subdirectory(external/mmsg_on_asio)
 target_link_libraries(my_app PRIVATE mmsg::mmsg)
 ```
 
-For a source archive or a checkout without the submodule, set `MMSG_ASIO_INCLUDE_DIR` to the standalone Asio include directory containing both `asio.hpp` and `asio/version.hpp`. An explicit path takes precedence. With no explicit path, the source build first looks for a host-supplied `asio::asio` target or an `asio` target with an `ASIO_STANDALONE` interface definition, then uses the pinned submodule. `mmsg::mmsg` supplies the C++20, standalone Asio, thread and platform link requirements to its consumers.
+For a source archive or a checkout without the submodule, or to integrate with a host-managed Asio setup, standalone Asio is resolved in the following order:
+
+1. `MMSG_ASIO_INCLUDE_DIR`: an explicit include directory containing both `asio.hpp` and `asio/version.hpp`. Relative paths are resolved against the top-level `CMAKE_SOURCE_DIR`.
+2. An existing `asio::asio` target in the current scope (local `ALIAS` targets are unwrapped for `$<BUILD_INTERFACE:...>`).
+3. The initialized repository submodule at `third_party/asio/include` (source-tree builds only).
+4. An external `asio` config package via `find_package(asio CONFIG QUIET)` supplying `asio::asio` (skipped when `CMAKE_DISABLE_FIND_PACKAGE_asio` is enabled).
+
+If none of these apply, `mmsg::mmsg` leaves Asio unattached so the host project can link its own Asio target or supply headers via its toolchain; `<mmsg/detail/config.hpp>` still validates `ASIO_VERSION` at compile time. `mmsg::mmsg` supplies the C++20, standalone Asio, thread and platform link requirements to its consumers.
 
 ## Install and find the package
 
-Run these commands in the mmsg_on_asio source directory. Use an absolute Asio include path and choose a local installation prefix. For the first configure, add `-G "Visual Studio 17 2022" -A x64` on Windows or `-G Ninja -DCMAKE_BUILD_TYPE=Release` on Linux.
+Run these commands in the mmsg_on_asio source directory and choose a local installation prefix. Packaging and installation do not require Asio when tests, examples and benchmarks are disabled. For the first configure, add `-G "Visual Studio 17 2022" -A x64` on Windows or `-G Ninja -DCMAKE_BUILD_TYPE=Release` on Linux.
 
 ```sh
-cmake -S . -B build/package "-DMMSG_ASIO_INCLUDE_DIR=<asio-include>" -DBUILD_TESTING=OFF -DMMSG_INSTALL=ON
+cmake -S . -B build/package -DBUILD_TESTING=OFF -DMMSG_INSTALL=ON
 cmake --build build/package --config Release
 cmake --install build/package --config Release --prefix "<prefix>"
 ```
 
-The package contains the extension headers and CMake files. Supply Asio separately. Installed consumption supports an explicit `MMSG_ASIO_INCLUDE_DIR`, an existing standalone Asio target, or an `asio` config package supplying one of the target names above. Set `CMAKE_PREFIX_PATH` to the installed prefix and use the same interface target as the source build.
+The package contains the extension headers and CMake files. Supply Asio separately. Installed consumption uses the same resolution order without the bundled submodule step: `MMSG_ASIO_INCLUDE_DIR`, an existing `asio::asio` target, or `find_package(asio CONFIG QUIET)` providing `asio::asio` (skipped when `CMAKE_DISABLE_FIND_PACKAGE_asio` is enabled). If none are present, link the host's own Asio target alongside `mmsg::mmsg`. Set `CMAKE_PREFIX_PATH` to the installed prefix and use the same interface target as the source build.
 
 ```cmake
 cmake_minimum_required(VERSION 3.21)
@@ -42,7 +49,7 @@ add_executable(my_app main.cpp)
 target_link_libraries(my_app PRIVATE mmsg::mmsg)
 ```
 
-Include `<mmsg/mmsg.hpp>` in the application. To test a real installed package with the supplied independent consumer, run the following from the library root. On Windows, add `-G "Visual Studio 17 2022" -A x64` to the first command. On Linux, add `-G Ninja -DCMAKE_BUILD_TYPE=Debug`.
+Include `<mmsg/mmsg.hpp>` in the application. To test a real installed package with the supplied independent consumer, run the following from the library root. Use absolute paths for `<prefix>` and `<asio-include>` when invoking from the library root (relative `MMSG_ASIO_INCLUDE_DIR` paths resolve against `tests/installed`). On Windows, add `-G "Visual Studio 17 2022" -A x64` to the first command. On Linux, add `-G Ninja -DCMAKE_BUILD_TYPE=Debug`.
 
 ```sh
 cmake -S tests/installed -B build/package-client "-DCMAKE_PREFIX_PATH=<prefix>" "-DMMSG_ASIO_INCLUDE_DIR=<asio-include>" "-DEXPECTED_VERSION=1.0" -DBUILD_TESTING=ON

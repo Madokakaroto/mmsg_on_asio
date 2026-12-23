@@ -1,6 +1,9 @@
 #if !defined(ASIO_STANDALONE)
 # error "mmsg::mmsg must propagate ASIO_STANDALONE"
 #endif
+#if defined(MMSG_EXPECT_HOST_ASIO_PROP) && (!defined(MMSG_HOST_ASIO_PROP) || MMSG_HOST_ASIO_PROP != 1)
+# error "Host::asio usage requirements did not propagate"
+#endif
 
 #include <mmsg/mmsg.hpp>
 #include <asio/io_context.hpp>

@@ -1,9 +1,10 @@
 # CM05: entry point for the `mmsg_check_consumers` build target.
 #
 # The target passes the parent configuration, generator, compiler and
-# MMSG_ASIO_INCLUDE_DIR. This script:
-#   1. validates CONFIG and requires the parent's Asio include directory to be
-#      the repository-pinned third_party/asio/include (real normalized paths);
+# MMSG_RESOLVED_ASIO_INCLUDE_DIR. This script:
+#   1. validates CONFIG and requires the parent's resolved Asio include
+#      directory to be the repository-pinned third_party/asio/include (real
+#      normalized paths);
 #   2. creates a fresh, unique BASE_DIR under ${MATRIX_ROOT}/${CONFIG} on every
 #      run (never reused, never cleaned up);
 #   3. includes tests/consumer/verify_matrix.cmake, so
@@ -21,8 +22,14 @@ endif()
 if(NOT DEFINED GENERATOR_PLATFORM)
   set(GENERATOR_PLATFORM "")
 endif()
-if(NOT DEFINED MMSG_ASIO_INCLUDE_DIR OR "${MMSG_ASIO_INCLUDE_DIR}" STREQUAL "")
-  message(FATAL_ERROR "MMSG_ASIO_INCLUDE_DIR must be set by the parent build")
+set(PARENT_ASIO_INCLUDE_DIR "")
+if(DEFINED MMSG_RESOLVED_ASIO_INCLUDE_DIR AND NOT "${MMSG_RESOLVED_ASIO_INCLUDE_DIR}" STREQUAL "")
+  set(PARENT_ASIO_INCLUDE_DIR "${MMSG_RESOLVED_ASIO_INCLUDE_DIR}")
+elseif(DEFINED MMSG_ASIO_INCLUDE_DIR AND NOT "${MMSG_ASIO_INCLUDE_DIR}" STREQUAL "")
+  set(PARENT_ASIO_INCLUDE_DIR "${MMSG_ASIO_INCLUDE_DIR}")
+endif()
+if("${PARENT_ASIO_INCLUDE_DIR}" STREQUAL "")
+  message(FATAL_ERROR "MMSG_RESOLVED_ASIO_INCLUDE_DIR must be set by the parent build")
 endif()
 
 get_filename_component(CONSUMER_DIR "${CMAKE_CURRENT_LIST_DIR}/../consumer" ABSOLUTE)
@@ -32,11 +39,11 @@ if(NOT EXISTS "${PINNED_ASIO_INCLUDE_DIR}/asio/version.hpp")
   message(FATAL_ERROR "Pinned Asio not found at ${PINNED_ASIO_INCLUDE_DIR}")
 endif()
 file(REAL_PATH "${PINNED_ASIO_INCLUDE_DIR}" pinned_asio_real)
-file(REAL_PATH "${MMSG_ASIO_INCLUDE_DIR}" parent_asio_real)
+file(REAL_PATH "${PARENT_ASIO_INCLUDE_DIR}" parent_asio_real)
 if(NOT parent_asio_real STREQUAL pinned_asio_real)
   message(FATAL_ERROR
     "mmsg_check_consumers verifies the repository-pinned Asio only: "
-    "parent MMSG_ASIO_INCLUDE_DIR='${MMSG_ASIO_INCLUDE_DIR}' (-> ${parent_asio_real}) "
+    "parent resolved Asio include '${PARENT_ASIO_INCLUDE_DIR}' (-> ${parent_asio_real}) "
     "differs from pinned '${PINNED_ASIO_INCLUDE_DIR}' (-> ${pinned_asio_real}). "
     "The matrix hard-codes the pinned Asio include; regular builds, CTest and "
     "explicit-Asio consumer builds are unaffected.")
